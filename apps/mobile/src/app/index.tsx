@@ -147,8 +147,11 @@ export default function HomeScreen() {
         ListHeaderComponent={
           <View>
             <View style={styles.header}>
-              <Text style={styles.brand}>바이럴리</Text>
-              <Text style={styles.subtitle}>체험단 공고를 한곳에서 비교하세요</Text>
+              <View>
+                <Text style={styles.brand}>바이럴리</Text>
+                <Text style={styles.subtitle}>체험단 공고를 한곳에서 비교하세요</Text>
+              </View>
+              <Pressable style={styles.settingsButton} onPress={() => router.push('/settings')} accessibilityRole="button" accessibilityLabel="설정 열기"><Text style={styles.settingsButtonText}>설정</Text></Pressable>
             </View>
             <View style={styles.searchRow}>
               <TextInput
@@ -226,9 +229,11 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#F8FAFC' },
   list: { padding: 20, gap: 12 },
-  header: { marginBottom: 20 },
+  header: { alignItems: 'flex-start', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 },
   brand: { color: '#172554', fontSize: 28, fontWeight: '800' },
   subtitle: { color: '#64748B', fontSize: 14, marginTop: 5 },
+  settingsButton: { backgroundColor: '#EEF2FF', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
+  settingsButtonText: { color: '#4F46E5', fontSize: 12, fontWeight: '800' },
   searchRow: { flexDirection: 'row', gap: 8 },
   input: { flex: 1, height: 50, borderWidth: 1, borderColor: '#DDE4F0', borderRadius: 14, backgroundColor: '#FFF', paddingHorizontal: 16, color: '#0F172A', fontSize: 16 },
   searchButton: { alignItems: 'center', backgroundColor: '#5B4CF6', borderRadius: 14, justifyContent: 'center', paddingHorizontal: 18 },
