@@ -1,5 +1,6 @@
 import { koreanDate } from './campaign-values';
 import { resolveCampaignCategory } from './category_classifier';
+import { classifyCampaignShadow } from './category-engine';
 export const CATEGORY_GROUP_MAP: Record<string, string[]> = {
   'food': ['food', 'food-korean', 'food-western', 'food-japanese', 'food-chinese', 'food-restaurant', 'food-cafe', 'food-pub', 'food-snack', 'food-meat', 'food-omakase', 'food-foreign', '맛집'],
   'food-korean': ['food-korean'],
@@ -160,6 +161,11 @@ export interface Campaign {
   categoryEvidence?: 'source-category' | 'detail-text' | 'list-text' | 'title' | 'unclassified' | 'legacy';
   categoryConfidence?: 'high' | 'medium' | 'low' | 'none';
   categoryRuleVersion?: string;
+  categoryParent?: string;
+  categoryTags?: string;
+  categoryScore?: number;
+  categoryReasons?: string;
+  categoryEngineVersion?: string;
   searchKeywords?: string; // 수집 당시의 검색 키워드 매핑 태그 (예: ",치킨,삼겹살,")
   mission?: string;    // 실제 업체측 리뷰어 미션 안내 / 가이드라인 (예: "지정 키워드 3개 포함, 사진 10장 및 동영상 1개, 지도 첨부 필수")
 }
@@ -323,6 +329,11 @@ async function initializeDB(): Promise<Database> {
     'ALTER TABLE campaigns ADD COLUMN categoryEvidence TEXT',
     'ALTER TABLE campaigns ADD COLUMN categoryConfidence TEXT',
     'ALTER TABLE campaigns ADD COLUMN categoryRuleVersion TEXT',
+    'ALTER TABLE campaigns ADD COLUMN categoryParent TEXT',
+    'ALTER TABLE campaigns ADD COLUMN categoryTags TEXT',
+    'ALTER TABLE campaigns ADD COLUMN categoryScore REAL',
+    'ALTER TABLE campaigns ADD COLUMN categoryReasons TEXT',
+    'ALTER TABLE campaigns ADD COLUMN categoryEngineVersion TEXT',
   ]) {
     try { await dbInstance.exec(statement); } catch (e) {}
   }
@@ -636,6 +647,7 @@ async function writeCampaigns(campaigns: Campaign[]): Promise<{ inserted: number
     
     for (const input of campaigns) {
       const c = normalizeCampaignCategory(input);
+      const shadow = classifyCampaignShadow(c);
       if (isDummyCampaignItem(c)) continue;
       const idx = globalRef.memoryCampaigns.findIndex((x: Campaign) => x.id === c.id);
       if (idx > -1) {
@@ -677,6 +689,11 @@ async function writeCampaigns(campaigns: Campaign[]): Promise<{ inserted: number
           endDate: c.endDate || globalRef.memoryCampaigns[idx].endDate,
           searchKeywords: finalKeywords,
           mission: c.mission || globalRef.memoryCampaigns[idx].mission,
+          categoryParent: shadow.parent,
+          categoryTags: JSON.stringify(shadow.tags),
+          categoryScore: shadow.score,
+          categoryReasons: JSON.stringify(shadow.reasons),
+          categoryEngineVersion: shadow.version,
           dataSource: finalSource,
           updatedAt: new Date().toISOString()
         };
@@ -684,6 +701,11 @@ async function writeCampaigns(campaigns: Campaign[]): Promise<{ inserted: number
       } else {
         globalRef.memoryCampaigns.push({
           ...c,
+          categoryParent: shadow.parent,
+          categoryTags: JSON.stringify(shadow.tags),
+          categoryScore: shadow.score,
+          categoryReasons: JSON.stringify(shadow.reasons),
+          categoryEngineVersion: shadow.version,
           createdAt: c.createdAt || new Date().toISOString(),
           updatedAt: c.updatedAt || new Date().toISOString()
         });
@@ -703,6 +725,7 @@ async function writeCampaigns(campaigns: Campaign[]): Promise<{ inserted: number
   try {
     for (const input of campaigns) {
       const c = normalizeCampaignCategory(input);
+      const shadow = classifyCampaignShadow(c);
       if (isDummyCampaignItem(c)) continue;
       const existing = await db.get('SELECT id, title, description, imageUrl, searchKeywords, endDate, dataSource, location, limitCount, applyCount, category, sourceCategory, categoryEvidence, categoryConfidence, categoryRuleVersion FROM campaigns WHERE id = ?', [c.id]);
 
@@ -745,7 +768,8 @@ async function writeCampaigns(campaigns: Campaign[]): Promise<{ inserted: number
             updatedAt = ?, searchKeywords = ?, dataSource = ?,
             mission = CASE WHEN ? IS NOT NULL AND ? != '' THEN ? ELSE mission END,
             sourceCategory = COALESCE(?, sourceCategory),
-            categoryEvidence = ?, categoryConfidence = ?, categoryRuleVersion = ?
+            categoryEvidence = ?, categoryConfidence = ?, categoryRuleVersion = ?,
+            categoryParent = ?, categoryTags = ?, categoryScore = ?, categoryReasons = ?, categoryEngineVersion = ?
           WHERE id = ?`,
           [
             c.title, finalDesc, c.platform, finalCategory,
@@ -757,6 +781,7 @@ async function writeCampaigns(campaigns: Campaign[]): Promise<{ inserted: number
             finalCategoryEvidence || 'legacy',
             finalCategoryConfidence || 'medium',
             finalCategoryRuleVersion || null,
+            shadow.parent, JSON.stringify(shadow.tags), shadow.score, JSON.stringify(shadow.reasons), shadow.version,
             c.id
           ]
         );
@@ -767,14 +792,16 @@ async function writeCampaigns(campaigns: Campaign[]): Promise<{ inserted: number
             id, title, description, platform, category, location, 
             campaignUrl, imageUrl, targetSite, limitCount, applyCount, 
             startDate, endDate, createdAt, updatedAt, searchKeywords, mission, dataSource,
-            sourceCategory, categoryEvidence, categoryConfidence, categoryRuleVersion
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            sourceCategory, categoryEvidence, categoryConfidence, categoryRuleVersion,
+            categoryParent, categoryTags, categoryScore, categoryReasons, categoryEngineVersion
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             c.id, c.title, c.description, c.platform, c.category,
             c.location || null, c.campaignUrl, c.imageUrl, c.targetSite,
             c.limitCount, c.applyCount, c.startDate || null, c.endDate,
             c.createdAt, c.updatedAt, c.searchKeywords || null, c.mission || null, c.dataSource || 'list',
-            c.sourceCategory || null, c.categoryEvidence || 'unclassified', c.categoryConfidence || 'none', c.categoryRuleVersion || null
+            c.sourceCategory || null, c.categoryEvidence || 'unclassified', c.categoryConfidence || 'none', c.categoryRuleVersion || null,
+            shadow.parent, JSON.stringify(shadow.tags), shadow.score, JSON.stringify(shadow.reasons), shadow.version
           ]
         );
         inserted++;

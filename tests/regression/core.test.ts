@@ -27,6 +27,7 @@ test('regression suite', async t => {
   const { buildCompositeKeywordHints, calculateRecommendationScore, isDirectKeywordMatch, isPrecisionRelatedKeyword, normalizeKeywordQuery } = await import('../../src/lib/keyword-engine');
   const { inferCampaignLocation, parseCountText } = await import('../../src/lib/scraper-utils');
   const { assessSourceQuality } = await import('../../src/lib/source-quality');
+  const { classifyCampaignShadow } = await import('../../src/lib/category-engine');
   const { ensureFilterValue, hasAllFilterValues, toggleFilterGroup, toggleFilterValue, toggleScopedLocation, selectProvinceLocation } = await import('../../src/lib/filter-selection');
   const { parseCloudReviewDetail, parseCloudReviewMainImage, extractCloudReviewSourceCategory } = await import('../../src/lib/scrapers/search/cloudreview');
   const { parseReviewPlaceDeadline, parseReviewPlaceApplicantCounts, cleanReviewPlaceTitle, parseReviewPlaceBenefit } = await import('../../src/lib/scrapers/06_reviewplace');
@@ -46,6 +47,11 @@ test('regression suite', async t => {
     assert.deepEqual(healthy.warnings, ['volume drop: 20 -> 2']);
     const broken = assessSourceQuality([fixture('same'), fixture('same', { campaignUrl: '' })], 0);
     assert.deepEqual(broken.warnings, ['duplicate IDs: 1', 'invalid core fields: 1']);
+  });
+  await t.test('shadow category engine keeps a primary category separate from tags', () => {
+    assert.deepEqual(classifyCampaignShadow({ title: '반려견 동반 젤라또 카페', description: '방문 체험', mission: '인스타 릴스 작성' }), {
+      category: 'food-cafe', parent: 'food', tags: ['방문', '반려동물', '인스타그램'], score: 0.76, reasons: ['list-text'], version: 'shadow-v1',
+    });
   });
   const rows = Array.from({ length: 350 }, (_, i) => fixture(`campaign-${String(i).padStart(3, '0')}`));
   rows.push(fixture('expired', { endDate: '2020-01-01' }), fixture('unknown-current', { endDate: '', updatedAt: new Date().toISOString() }), fixture('unknown-stale', { endDate: '', updatedAt: '2020-01-01T00:00:00Z' }), fixture('busan', { location: '부산 중구' }), fixture('negative', { description: '치킨 제외' }), fixture('no-limit', { limitCount: 0, applyCount: 1000 }), fixture('percent', { title: '할인 50%' }));

@@ -1,0 +1,31 @@
+import { getDB } from '../lib/db';
+import { koreanDate } from '../lib/campaign-values';
+import { classifyCampaignShadow } from '../lib/category-engine';
+
+type Row = {
+  id: string; targetSite: string; title: string; description: string; mission?: string;
+  sourceCategory?: string; dataSource?: 'list' | 'detail' | 'api'; category: string;
+};
+
+async function main() {
+  const db = await getDB();
+  const rows = await db.all<Row[]>(`
+    SELECT id, targetSite, title, description, mission, sourceCategory, dataSource, category
+    FROM campaigns
+    WHERE endDate >= ? OR (endDate = '' AND updatedAt >= datetime('now', '-48 hours'))
+  `, [koreanDate()]);
+  const bySource: Record<string, { total: number; changed: number; lowConfidence: number; oldEtc: number; newEtc: number }> = {};
+  const samples: Array<{ id: string; targetSite: string; old: string; next: string; score: number; reasons: string[] }> = [];
+  for (const row of rows) {
+    const next = classifyCampaignShadow(row);
+    const bucket = bySource[row.targetSite] ||= { total: 0, changed: 0, lowConfidence: 0, oldEtc: 0, newEtc: 0 };
+    bucket.total++;
+    if (row.category !== next.category) { bucket.changed++; if (samples.length < 100) samples.push({ id: row.id, targetSite: row.targetSite, old: row.category, next: next.category, score: next.score, reasons: next.reasons }); }
+    if (next.score < 0.76) bucket.lowConfidence++;
+    if (row.category === 'etc' || row.category === 'general') bucket.oldEtc++;
+    if (next.category === 'etc') bucket.newEtc++;
+  }
+  console.log(JSON.stringify({ mode: 'shadow', examined: rows.length, bySource, samples }, null, 2));
+}
+
+main().catch(error => { console.error(error); process.exit(1); });
