@@ -35,7 +35,7 @@ test('regression suite', async t => {
   const { detectIngramPlatform, parseIngramDeadline, parseIngramDetail } = await import('../../src/lib/scrapers/search/ingram');
   const { detectBlogLabPlatform, parseBlogLabDeadline, parseBlogLabDetail } = await import('../../src/lib/scrapers/search/bloglab');
   const { parseHukiDeadline, parseHukiDetail, inferHukiLocation, extractHukiDetailLocation } = await import('../../src/lib/scrapers/search/huki');
-  const { detectPavlovuPlatform, parsePavlovuDeadline, parsePavlovuDetail } = await import('../../src/lib/scrapers/search/pavlovu');
+  const { detectPavlovuPlatform, inferPavlovuLocation, parsePavlovuDeadline, parsePavlovuDetail, resolvePavlovuCategory } = await import('../../src/lib/scrapers/search/pavlovu');
   const { parseReviewUsDeadline, parseReviewUsDetail } = await import('../../src/lib/scrapers/search/reviewus');
   const { cheheominDate, detectCheheominPlatform } = await import('../../src/lib/scrapers/search/cheheomin');
   const { selectRingbleDeadlineEnrichment } = await import('../../src/lib/scrapers/search/ringble_categories');
@@ -557,6 +557,10 @@ test('regression suite', async t => {
     assert.equal(parsePavlovuDeadline('<div class="pvd_facts"><div><small>신청 마감</small><b>12.02(수)</b></div></div>'), '');
     assert.equal(detectPavlovuPlatform('쇼핑몰'), 'etc');
     assert.equal(detectPavlovuPlatform('쇼츠 쇼핑몰'), 'youtube');
+    assert.equal(inferPavlovuLocation('이용권', '강서/양천 · 맛집', 'blog'), '서울 강서구 양천구');
+    assert.equal(inferPavlovuLocation('상품', '배송 · 생활', 'blog'), '재택');
+    assert.equal(resolvePavlovuCategory('이용권', '', '강서/양천 · 맛집', 'list').category, 'food');
+    assert.equal(resolvePavlovuCategory('염색', '', '배송 · 뷰티', 'list').category, 'beauty-salon');
     assert.equal(parsePavlovuDetail('<div class="pvi_r"><dt>카메라 손목</dt><dd>스트랩 블랙 중 택 1</dd></div><div class="pvi_r"><dt>배송 안내</dt><dd>3일 소요</dd></div>').description, '스트랩 블랙 중 택 1');
     assert.deepEqual(parsePavlovuDetail(html), {
       endDate: '2026-12-02',

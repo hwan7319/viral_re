@@ -1,7 +1,7 @@
 import axios from 'axios';
 import * as cheerio from 'cheerio';
 import type { Campaign } from '../../db';
-import { resolveCampaignCategory } from '../../category_classifier';
+import { CATEGORY_RULE_VERSION, resolveCampaignCategory, type CategoryResolution } from '../../category_classifier';
 import { HEADERS, inferCampaignLocation } from '../../scraper-utils';
 
 const BASE_URL = 'https://pavlovu.com';
@@ -11,6 +11,21 @@ const LIST_PATHS = [
   '/review_press_campaign_list.php',
 ];
 const text = (value: string) => value.replace(/\s+/g, ' ').trim();
+
+// Pavlovu's first list token is an official service area, but it uses compact
+// commercial labels rather than the province/district form used by our filter.
+const PAVLOVU_AREA_LOCATION: Array<{ match: RegExp; location: string }> = [
+  { match: /강서\/양천/, location: '서울 강서구 양천구' },
+  { match: /동대문\/동작/, location: '서울 동대문구 동작구' },
+  { match: /송파\/강동/, location: '서울 송파구 강동구' },
+  { match: /서초\/강남/, location: '서울 서초구 강남구' },
+  { match: /남양주\/가평/, location: '경기 남양주시 가평군' },
+  { match: /하남\/과천/, location: '경기 하남시 과천시' },
+  { match: /용인\/성남/, location: '경기 용인시 성남시' },
+  { match: /고양\/파주/, location: '경기 고양시 파주시' },
+  { match: /안산\/시흥/, location: '경기 안산시 시흥시' },
+  { match: /수원\/화성/, location: '경기 수원시 화성시' },
+];
 
 type PavlovuDetail = Pick<Campaign, 'endDate' | 'description' | 'mission' | 'applyCount' | 'limitCount' | 'imageUrl'>;
 
@@ -31,6 +46,34 @@ export function detectPavlovuPlatform(labels: string): Campaign['platform'] {
   if (/클립|clip/.test(value)) return 'clip';
   if (/블로그|blog|네이버/.test(value)) return 'blog';
   return 'etc';
+}
+
+export function inferPavlovuLocation(title: string, sourceLabel: string, platform: Campaign['platform']): string | undefined {
+  if (/배송|구매/.test(sourceLabel)) return '재택';
+  const inferred = inferCampaignLocation(title, sourceLabel, platform);
+  if (inferred) return inferred;
+  const publishedArea = text(sourceLabel).split('·')[0].trim();
+  const mapped = PAVLOVU_AREA_LOCATION.find(entry => entry.match.test(publishedArea));
+  if (mapped) return mapped.location;
+  if (/^(부산|대구|대전|광주|울산|강원|제주|충북|충남|전북|전남|경북|경남|세종)$/.test(publishedArea)) return publishedArea;
+  return undefined;
+}
+
+/** Pavlovu exposes broad, source-authored buckets. Keep them broad instead of guessing a leaf. */
+export function resolvePavlovuCategory(title: string, description: string, sourceLabel: string, dataSource: 'list' | 'detail'): CategoryResolution {
+  // The label combines area, recruitment type, and broad category. Passing it
+  // into the global classifier would make `맛집` look like a specific cuisine.
+  const resolved = resolveCampaignCategory({ title, description, dataSource });
+  if (resolved.category !== 'etc') return resolved;
+  const broadCategory = /·\s*맛집/.test(sourceLabel) ? 'food'
+    : /·\s*뷰티/.test(sourceLabel) ? 'beauty'
+      : /·\s*여가/.test(sourceLabel) ? 'travel'
+        : /(?:배송|구매)\s*·\s*생활/.test(sourceLabel) ? 'life-goods'
+            : /(?:배송|구매)\s*·\s*식품/.test(sourceLabel) ? 'health-fresh'
+              : '';
+  return broadCategory
+    ? { category: broadCategory, sourceCategory: sourceLabel, evidence: 'source-category', confidence: 'high', ruleVersion: CATEGORY_RULE_VERSION }
+    : resolved;
 }
 
 /** Reads the exact application deadline emitted in Pavlovu's public calendar payload. */
@@ -84,7 +127,7 @@ async function enrichDetails(campaigns: Campaign[]): Promise<void> {
           campaign.limitCount = facts.limitCount;
         }
         campaign.dataSource = 'detail';
-        const resolved = resolveCampaignCategory({ title: campaign.title, description: campaign.description, dataSource: 'detail' });
+        const resolved = resolvePavlovuCategory(campaign.title, campaign.description, campaign.sourceCategory || '', 'detail');
         campaign.category = resolved.category;
         campaign.categoryEvidence = resolved.evidence;
         campaign.categoryConfidence = resolved.confidence;
@@ -115,14 +158,15 @@ export async function scrape(keyword: string): Promise<Campaign[]> {
       const typeAndCategory = text(card.find('.pvc_pn').text());
       const limit = text(card.find('.pvc_mt').text()).match(/(\d[\d,]*)\s*명\s*모집/);
       const platform = detectPavlovuPlatform(labels);
-      const location = /배송|구매/.test(typeAndCategory) ? '재택' : inferCampaignLocation(title, typeAndCategory, platform);
-      const resolved = resolveCampaignCategory({ title, description: typeAndCategory, dataSource: 'list' });
+      const location = inferPavlovuLocation(title, typeAndCategory, platform);
+      const resolved = resolvePavlovuCategory(title, typeAndCategory, typeAndCategory, 'list');
       const id = `pavlovu-${sourceId}`;
       collected.set(id, {
         id, title, description: '', mission: '', platform, category: resolved.category, location,
         campaignUrl: absoluteUrl(href), imageUrl: absoluteUrl(card.find('img').first().attr('src') || ''), targetSite: '파블로',
         limitCount: limit ? Number(limit[1].replace(/,/g, '')) : 0, applyCount: 0,
         startDate: '', endDate: '', createdAt: now, updatedAt: now, dataSource: 'list',
+        sourceCategory: typeAndCategory || undefined,
         categoryEvidence: resolved.evidence, categoryConfidence: resolved.confidence, categoryRuleVersion: resolved.ruleVersion,
       });
     });
