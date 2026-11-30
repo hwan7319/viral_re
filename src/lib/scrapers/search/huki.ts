@@ -7,6 +7,15 @@ import { detectPlatform, HEADERS, inferCampaignLocation } from '../../scraper-ut
 const BASE_URL = 'https://www.huki.co.kr';
 const text = (value: string) => value.replace(/\s+/g, ' ').trim();
 
+// HUKI separates active campaigns by recruitment type. The home carousel is
+// only a partial showcase, so it must not be the source of record.
+const LIST_PATHS = [
+  { path: '/theme/huki/skin/board/gallery/localCampaign.php', type: 'visit' },
+  { path: '/theme/huki/skin/board/gallery/productCampaign.php', type: 'delivery' },
+  { path: '/theme/huki/skin/board/gallery/newsCampaign.php', type: 'press' },
+  { path: '/theme/huki/skin/board/gallery/reviewCampaign.php', type: 'delivery' },
+] as const;
+
 type HukiDetail = Pick<Campaign, 'endDate' | 'description' | 'mission' | 'applyCount' | 'limitCount' | 'imageUrl'>;
 
 /** HUKI embeds the source-authored rich text in a public script for Shadow DOM rendering. */
@@ -84,50 +93,44 @@ async function enrichDetails(campaigns: Campaign[]): Promise<void> {
 }
 
 export async function scrape(keyword: string): Promise<Campaign[]> {
-  const response = await axios.get(`${BASE_URL}/`, { headers: HEADERS, timeout: 8_000 });
-  const $ = cheerio.load(String(response.data || ''));
+  const responses = await Promise.all(LIST_PATHS.map(async source => ({
+    ...source,
+    response: await axios.get(`${BASE_URL}${source.path}`, { headers: HEADERS, timeout: 10_000 }),
+  })));
   const now = new Date().toISOString();
   const collected = new Map<string, Campaign>();
 
-  $('a.swiper-fix[data-bo_table="campaign"]').each((_, element) => {
-    const card = $(element);
-    const sourceId = card.attr('data-wr_id') || '';
-    const cardText = text(card.text());
-    if (!sourceId || !cardText.includes('모집중')) return;
-    const title = text(card.find('.t_tit').text());
-    const description = text(card.find('.t_sub').text());
-    if (!title) return;
-    const platformText = text(card.find('.t_top span').first().text());
-    const countText = text(card.find('.t_bottom').text());
-    const counts = countText.match(/신청\s*([\d,]+)\s*\/\s*([\d,]+)\s*명?/);
-    const imageUrl = card.find('img').first().attr('src') || '';
-    const platform = detectPlatform(platformText, platformText);
-    const location = inferCampaignLocation(title, description, platform);
-    const resolved = resolveCampaignCategory({ title, description, dataSource: 'list' });
-    const id = `huki-${sourceId}`;
-    collected.set(id, {
-      id,
-      title,
-      description,
-      mission: '',
-      platform,
-      category: resolved.category,
-      location,
-      campaignUrl: `${BASE_URL}/bbs/board.php?bo_table=campaign&wr_id=${sourceId}`,
-      imageUrl,
-      targetSite: '후키',
-      limitCount: counts ? Number(counts[2].replace(/,/g, '')) : 0,
-      applyCount: counts ? Number(counts[1].replace(/,/g, '')) : 0,
-      startDate: '',
-      endDate: '',
-      createdAt: now,
-      updatedAt: now,
-      dataSource: 'list',
-      categoryEvidence: resolved.evidence,
-      categoryConfidence: resolved.confidence,
-      categoryRuleVersion: resolved.ruleVersion,
+  for (const source of responses) {
+    const $ = cheerio.load(String(source.response.data || ''));
+    // The homepage carousel uses `.swiper-fix`; the authoritative type lists
+    // deliberately do not. Match the source's campaign attributes instead.
+    $('a[data-bo_table="campaign"][data-wr_id]').each((_, element) => {
+      const card = $(element);
+      const sourceId = card.attr('data-wr_id') || '';
+      const cardText = text(card.text());
+      if (!sourceId || !cardText.includes('모집중')) return;
+      const title = text(card.find('.t_tit').text());
+      const description = text(card.find('.t_sub').text());
+      if (!title) return;
+      const platformText = text(card.find('.t_top span').first().text());
+      const countText = text(card.find('.t_bottom').text());
+      const counts = countText.match(/신청\s*([\d,]+)\s*\/\s*([\d,]+)\s*명?/);
+      const imageUrl = card.find('img').first().attr('src') || '';
+      const platform = detectPlatform(platformText, platformText);
+      const location = source.type === 'delivery' ? '재택' : inferCampaignLocation(title, description, platform);
+      const resolved = resolveCampaignCategory({ title, description, dataSource: 'list' });
+      const id = `huki-${sourceId}`;
+      collected.set(id, {
+        id, title, description, mission: '', platform, category: resolved.category, location,
+        campaignUrl: `${BASE_URL}/bbs/board.php?bo_table=campaign&wr_id=${sourceId}`,
+        imageUrl, targetSite: '후키',
+        limitCount: counts ? Number(counts[2].replace(/,/g, '')) : 0,
+        applyCount: counts ? Number(counts[1].replace(/,/g, '')) : 0,
+        startDate: '', endDate: '', createdAt: now, updatedAt: now, dataSource: 'list',
+        categoryEvidence: resolved.evidence, categoryConfidence: resolved.confidence, categoryRuleVersion: resolved.ruleVersion,
+      });
     });
-  });
+  }
 
   const campaigns = [...collected.values()];
   await enrichDetails(campaigns);
