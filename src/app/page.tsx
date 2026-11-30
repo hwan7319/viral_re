@@ -169,7 +169,13 @@ const SITE_OFFICIAL_URLS: Record<string, string> = {
   '강남맛집': 'https://xn--939au0g4vj8sq.net/cp/',
   '디너의여왕': 'https://dinnerqueen.net/taste',
   '포블로그': 'https://4blog.net',
-  '리뷰노트': 'https://www.reviewnote.co.kr/campaigns'
+  '리뷰노트': 'https://www.reviewnote.co.kr/campaigns',
+  '인그램': 'https://www.ingram.co.kr/campaigns',
+  '블로그랩': 'https://www.bloglab.kr/',
+  '후키': 'https://huki.co.kr/theme/huki/skin/board/gallery/productCampaign.php',
+  '파블로': 'https://pavlovu.com/',
+  '리뷰어스': 'https://www.reviewus.co.kr/review_campaign_list.php',
+  '체험인': 'https://www.cheheomin.com/'
 };
 
 function getValidCampaignUrl(url?: string, site?: string): string {
@@ -1689,7 +1695,13 @@ export default function Home() {
                 { key: '오마이블로그', label: '오마이블로그' },
                 { key: '리뷰플레이스', label: '리뷰플레이스' },
                 { key: '모블', label: '모블 (모두의블로그)' },
-                { key: '아싸뷰', label: '아싸뷰' }
+                { key: '아싸뷰', label: '아싸뷰' },
+                { key: '인그램', label: '인그램' },
+                { key: '블로그랩', label: '블로그랩' },
+                { key: '후키', label: '후키' },
+                { key: '파블로', label: '파블로' },
+                { key: '리뷰어스', label: '리뷰어스' },
+                { key: '체험인', label: '체험인' }
               ].map(s => (
                 <button
                   type="button"
@@ -2247,8 +2259,8 @@ export default function Home() {
 
   // 지역 목록 목록 데이터 (광역시도 및 시군구 상세 세분화)
   const LOCATIONS_MAP: Record<string, string[]> = REGION_OPTIONS;
-  // 출처 사이트 목록 (실제 온디맨드 크롤링 수집 및 테스트가 완료된 핵심 5대 매체)
-  const TARGET_SITES = ['레뷰 (REVU)', '디너의여왕', '리뷰노트', '포블로그', '강남맛집', '클라우드리뷰', '리뷰플레이스', '링블', '놀러와체험단', '미블', '아싸뷰', '모블', '오마이블로그'];
+  // 출처 사이트 목록은 유지 중인 수집기와 동일한 공개 원본만 노출한다.
+  const TARGET_SITES = ['레뷰 (REVU)', '디너의여왕', '리뷰노트', '포블로그', '강남맛집', '클라우드리뷰', '리뷰플레이스', '링블', '놀러와체험단', '미블', '아싸뷰', '모블', '오마이블로그', '인그램', '블로그랩', '후키', '파블로', '리뷰어스', '체험인'];
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
