@@ -36,6 +36,7 @@ test('regression suite', async t => {
   const { parseHukiDeadline, parseHukiDetail } = await import('../../src/lib/scrapers/search/huki');
   const { detectPavlovuPlatform, parsePavlovuDeadline, parsePavlovuDetail } = await import('../../src/lib/scrapers/search/pavlovu');
   const { parseReviewUsDeadline, parseReviewUsDetail } = await import('../../src/lib/scrapers/search/reviewus');
+  const { cheheominDate, detectCheheominPlatform } = await import('../../src/lib/scrapers/search/cheheomin');
   const { selectRingbleDeadlineEnrichment } = await import('../../src/lib/scrapers/search/ringble_categories');
   const { cancelFilterCrawl, filterCrawlKey, getKeywordCrawlStatus, hasDetailedFilters, planFilterCrawl, reserveFilterCrawl, reserveKeywordCrawl } = await import('../../src/lib/crawl-jobs');
   const fixture = (id: string, changes: Partial<Campaign> = {}): Campaign => ({ id, title: `캠페인 ${id}`, description: '식사권', platform: 'blog', category: 'food', location: '서울 중구', targetSite: '레뷰', campaignUrl: `https://www.revu.net/campaign/${id}`, imageUrl: '', applyCount: 1, limitCount: 5, endDate: '2099-12-31', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', ...changes });
@@ -562,6 +563,15 @@ test('regression suite', async t => {
       applyCount: 12,
       limitCount: 3,
     });
+  });
+  await t.test('Cheheomin API fields retain Korea deadline dates and explicit channel mappings', () => {
+    assert.equal(cheheominDate(''), '');
+    assert.equal(cheheominDate('2026-12-13T15:00:00.000Z'), '2026-12-14');
+    assert.equal(detectCheheominPlatform('NB'), 'blog');
+    assert.equal(detectCheheominPlatform('NC'), 'clip');
+    assert.equal(detectCheheominPlatform('IR'), 'instagram');
+    assert.equal(detectCheheominPlatform('YV'), 'youtube');
+    assert.equal(detectCheheominPlatform('UNKNOWN'), 'etc');
   });
   await t.test('Ringble limits inline deadline enrichment while retaining known deadlines', () => {
     const unresolved = Array.from({ length: 75 }, (_, index) => fixture(`ringble-${index}`, { endDate: '' }));

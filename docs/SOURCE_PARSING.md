@@ -22,6 +22,7 @@ Each source uses an isolated list adapter. A list adapter must preserve only val
 | 후키 | public home cards | listed campaign details | detail `모집기간 M.DD ~ M.DD` | detail `신청한 리뷰어 N/M` |
 | 파블로 | public 배송·방문·기자단 최신 목록 | listed campaign details | detail public calendar application end date | detail `신청자/모집 N명 선정` |
 | 리뷰어스 | public active campaign list | all listed campaign details | detail `리뷰어 신청기간 M.DD ~ M.DD` | detail `신청 N / 모집 M` |
+| 체험인 | 공식 공개 API의 방문·배송·기자단·구매평 활성 목록 | 목록의 모든 항목을 공식 상세 API로 상태 재검증 | detail `recruitmentEndDate`를 한국 시간 날짜로 변환 | detail `appliedCount` / `participantCount` |
 
 `npm run test:live` validates every list adapter for direct URLs, IDs, titles, platforms, and published deadlines. Before changing a parser, run the source-specific live check and add a regression fixture for any new detail pattern. The scheduled full sync runs every ten minutes and uses the same adapters as on-demand search.
 
