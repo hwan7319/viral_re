@@ -16,6 +16,34 @@ const LIST_PATHS = [
   { path: '/theme/huki/skin/board/gallery/reviewCampaign.php', type: 'delivery' },
 ] as const;
 
+// HUKI publishes visit areas in a short source taxonomy such as
+// `[홍대/마포]`, rather than the province/district form used by the search
+// filters. Keep every published area token so a multi-area listing remains
+// discoverable from each relevant district filter.
+const HUKI_AREA_LOCATION: Array<{ match: RegExp; location: string }> = [
+  { match: /강서|목동/, location: '서울 강서구 양천구' },
+  { match: /홍대|마포/, location: '서울 마포구' },
+  { match: /강남|논현/, location: '서울 강남구' },
+  { match: /건대|왕십리/, location: '서울 광진구 성동구' },
+  { match: /성북/, location: '서울 성북구' },
+  { match: /강동|천호/, location: '서울 강동구' },
+  { match: /안양|안산|광명/, location: '경기 안양시 안산시 광명시' },
+  { match: /용인|분당|수원/, location: '경기 용인시 성남시 수원시' },
+  { match: /남양주|구리|하남/, location: '경기 남양주시 구리시 하남시' },
+  { match: /일산|파주/, location: '경기 고양시 파주시' },
+];
+
+export function inferHukiLocation(title: string, description: string, platform: string, type: typeof LIST_PATHS[number]['type']): string | undefined {
+  if (type === 'delivery') return '재택';
+  const inferred = inferCampaignLocation(title, description, platform);
+  if (inferred) return inferred;
+  const publishedArea = title.match(/^\[([^\]]+)\]/)?.[1] || '';
+  const mapped = HUKI_AREA_LOCATION.find(entry => entry.match.test(publishedArea));
+  if (mapped) return mapped.location;
+  if (/^(부산|대구|대전|광주|울산|강원|제주|충북|충남|전북|전남|경북|경남|세종)$/.test(publishedArea)) return publishedArea;
+  return undefined;
+}
+
 type HukiDetail = Pick<Campaign, 'endDate' | 'description' | 'mission' | 'applyCount' | 'limitCount' | 'imageUrl'>;
 
 /** HUKI embeds the source-authored rich text in a public script for Shadow DOM rendering. */
@@ -117,7 +145,7 @@ export async function scrape(keyword: string): Promise<Campaign[]> {
       const counts = countText.match(/신청\s*([\d,]+)\s*\/\s*([\d,]+)\s*명?/);
       const imageUrl = card.find('img').first().attr('src') || '';
       const platform = detectPlatform(platformText, platformText);
-      const location = source.type === 'delivery' ? '재택' : inferCampaignLocation(title, description, platform);
+      const location = inferHukiLocation(title, description, platform, source.type);
       const resolved = resolveCampaignCategory({ title, description, dataSource: 'list' });
       const id = `huki-${sourceId}`;
       collected.set(id, {

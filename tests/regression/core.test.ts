@@ -33,7 +33,7 @@ test('regression suite', async t => {
   const { parseComeToPlayDeadline } = await import('../../src/lib/scrapers/search/cometoplay');
   const { detectIngramPlatform, parseIngramDeadline, parseIngramDetail } = await import('../../src/lib/scrapers/search/ingram');
   const { detectBlogLabPlatform, parseBlogLabDeadline, parseBlogLabDetail } = await import('../../src/lib/scrapers/search/bloglab');
-  const { parseHukiDeadline, parseHukiDetail } = await import('../../src/lib/scrapers/search/huki');
+  const { parseHukiDeadline, parseHukiDetail, inferHukiLocation } = await import('../../src/lib/scrapers/search/huki');
   const { detectPavlovuPlatform, parsePavlovuDeadline, parsePavlovuDetail } = await import('../../src/lib/scrapers/search/pavlovu');
   const { parseReviewUsDeadline, parseReviewUsDetail } = await import('../../src/lib/scrapers/search/reviewus');
   const { cheheominDate, detectCheheominPlatform } = await import('../../src/lib/scrapers/search/cheheomin');
@@ -536,6 +536,13 @@ test('regression suite', async t => {
       limitCount: 10,
       imageUrl: 'https://images.example.com/huki.jpg',
     });
+  });
+  await t.test('HUKI normalises its published multi-area visit labels without guessing delivery', () => {
+    assert.equal(inferHukiLocation('[홍대/마포] 오시 망원본점', '', 'blog', 'visit'), '서울 마포구');
+    assert.equal(inferHukiLocation('[안양/안산/광명] 스터디카페', '', 'blog', 'visit'), '경기 안양시 안산시 광명시');
+    assert.equal(inferHukiLocation('[부산] 체험단', '', 'blog', 'visit'), '부산');
+    assert.equal(inferHukiLocation('[반려동물] 사료', '', 'blog', 'delivery'), '재택');
+    assert.equal(inferHukiLocation('[원고형] 기자단', '', 'blog', 'press'), undefined);
   });
   await t.test('Pavlovu detail keeps public calendar deadline, benefit, counts, and platform badges', () => {
     const html = readFileSync(join(process.cwd(), 'tests/regression/fixtures/pavlovu-detail.html'), 'utf8');
