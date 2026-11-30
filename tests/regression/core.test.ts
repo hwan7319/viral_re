@@ -32,6 +32,7 @@ test('regression suite', async t => {
   const { extractAssaViewCategoryContext, resolveAssaViewDetailCategory } = await import('../../src/lib/scrapers/search/assaview_pages');
   const { parseComeToPlayDeadline } = await import('../../src/lib/scrapers/search/cometoplay');
   const { detectIngramPlatform, parseIngramDeadline, parseIngramDetail } = await import('../../src/lib/scrapers/search/ingram');
+  const { detectBlogLabPlatform, parseBlogLabDeadline, parseBlogLabDetail } = await import('../../src/lib/scrapers/search/bloglab');
   const { selectRingbleDeadlineEnrichment } = await import('../../src/lib/scrapers/search/ringble_categories');
   const { cancelFilterCrawl, filterCrawlKey, getKeywordCrawlStatus, hasDetailedFilters, planFilterCrawl, reserveFilterCrawl, reserveKeywordCrawl } = await import('../../src/lib/crawl-jobs');
   const fixture = (id: string, changes: Partial<Campaign> = {}): Campaign => ({ id, title: `캠페인 ${id}`, description: '식사권', platform: 'blog', category: 'food', location: '서울 중구', targetSite: '레뷰', campaignUrl: `https://www.revu.net/campaign/${id}`, imageUrl: '', applyCount: 1, limitCount: 5, endDate: '2099-12-31', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', ...changes });
@@ -497,6 +498,27 @@ test('regression suite', async t => {
       applyCount: 3,
       limitCount: 7,
     });
+  });
+  await t.test('BlogLab detail keeps source benefit, mission, counts, and published deadline', () => {
+    const html = readFileSync(join(process.cwd(), 'tests/regression/fixtures/bloglab-detail.html'), 'utf8');
+    assert.equal(parseBlogLabDeadline('상시모집', new Date('2026-11-30T00:00:00+09:00')), '');
+    assert.equal(parseBlogLabDeadline('11.25(수) ~ 12.10(목)', new Date('2026-11-30T00:00:00+09:00')), '2026-12-10');
+    assert.equal(detectBlogLabPlatform('스레드'), 'etc');
+    assert.deepEqual(parseBlogLabDetail(html, new Date('2026-11-30T00:00:00+09:00')), {
+      endDate: '2026-12-10',
+      description: '제공 제품 : 스탠드 이동식행거',
+      mission: '제품 수령 후 후기를 작성해 주세요.\n색상은 랜덤 발송됩니다.',
+      applyCount: 43,
+      limitCount: 5,
+    });
+  });
+  await t.test('BlogLab boilerplate liability wording is excluded from category evidence', () => {
+    const resolved = resolveCampaignCategory({
+      title: '[제품/배송형] 인절미 1박스',
+      description: '제공내용 : 인절미 1박스',
+      dataSource: 'detail',
+    });
+    assert.notEqual(resolved.category, 'health-medical');
   });
   await t.test('Ringble limits inline deadline enrichment while retaining known deadlines', () => {
     const unresolved = Array.from({ length: 75 }, (_, index) => fixture(`ringble-${index}`, { endDate: '' }));

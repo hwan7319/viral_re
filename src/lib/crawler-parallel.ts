@@ -12,6 +12,7 @@ import { scrape as modublog } from './scrapers/search/modublog';
 import { scrape as assaview_pages } from './scrapers/search/assaview_pages';
 import { scrape as ohmyblog } from './scrapers/search/ohmyblog';
 import { scrape as ingram } from './scrapers/search/ingram';
+import { scrape as bloglab } from './scrapers/search/bloglab';
 import { ReviewPlaceScraper } from './scrapers/06_reviewplace';
 export { detectPlatform, generateRealMission } from './scraper-utils';
 // Keep one current implementation per source. The retired Ringble/AssaView URLs
@@ -21,7 +22,7 @@ const scrapers = [
   ['강남맛집', gangnam], ['디너의여왕', dinnerqueen], ['포블로그', fourblog], ['리뷰노트', reviewnote],
   ['클라우드리뷰', cloudreview], ['레뷰', revu], ['미블', mible], ['링블', ringble_categories],
   ['놀러와체험단', cometoplay], ['모블', modublog], ['아싸뷰', assaview_pages], ['오마이블로그', ohmyblog],
-  ['리뷰플레이스', reviewplace], ['인그램', ingram],
+  ['리뷰플레이스', reviewplace], ['인그램', ingram], ['블로그랩', bloglab],
 ] as const;
 
 export const MAINTAINED_CRAWLER_SITES = scrapers.map(([targetSite]) => targetSite);

@@ -18,6 +18,7 @@ Each source uses an isolated list adapter. A list adapter must preserve only val
 | 오마이블로그 | official API | official API | API end date | API when published |
 | 리뷰플레이스 | public list | all current detail pages | detail `모집기간` | detail `#cmp_curr_num` 신청자/정원 |
 | 인그램 | public campaign list | all current `모집 중` detail pages | detail `신청 YYYY.MM.DD ~ YYYY.MM.DD`; `상시 모집`은 미공개로 유지 | detail `신청 현황 N / M명` |
+| 블로그랩 | public home list | listed campaign details | detail `리뷰어 신청기간 M.DD ~ M.DD`; `상시모집`은 미공개로 유지 | detail fixed panel `신청 N / 모집 M` |
 
 `npm run test:live` validates every list adapter for direct URLs, IDs, titles, platforms, and published deadlines. Before changing a parser, run the source-specific live check and add a regression fixture for any new detail pattern. The scheduled full sync runs every ten minutes and uses the same adapters as on-demand search.
 
