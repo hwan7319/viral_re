@@ -35,6 +35,7 @@ test('regression suite', async t => {
   const { detectBlogLabPlatform, parseBlogLabDeadline, parseBlogLabDetail } = await import('../../src/lib/scrapers/search/bloglab');
   const { parseHukiDeadline, parseHukiDetail } = await import('../../src/lib/scrapers/search/huki');
   const { detectPavlovuPlatform, parsePavlovuDeadline, parsePavlovuDetail } = await import('../../src/lib/scrapers/search/pavlovu');
+  const { parseReviewUsDeadline, parseReviewUsDetail } = await import('../../src/lib/scrapers/search/reviewus');
   const { selectRingbleDeadlineEnrichment } = await import('../../src/lib/scrapers/search/ringble_categories');
   const { cancelFilterCrawl, filterCrawlKey, getKeywordCrawlStatus, hasDetailedFilters, planFilterCrawl, reserveFilterCrawl, reserveKeywordCrawl } = await import('../../src/lib/crawl-jobs');
   const fixture = (id: string, changes: Partial<Campaign> = {}): Campaign => ({ id, title: `캠페인 ${id}`, description: '식사권', platform: 'blog', category: 'food', location: '서울 중구', targetSite: '레뷰', campaignUrl: `https://www.revu.net/campaign/${id}`, imageUrl: '', applyCount: 1, limitCount: 5, endDate: '2099-12-31', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', ...changes });
@@ -548,6 +549,18 @@ test('regression suite', async t => {
       applyCount: 3,
       limitCount: 10,
       imageUrl: 'https://pavlovu.com/data/campaign/example.jpg',
+    });
+  });
+  await t.test('ReviewUs detail keeps its public application period, benefit, mission, and counts', () => {
+    const html = readFileSync(join(process.cwd(), 'tests/regression/fixtures/reviewus-detail.html'), 'utf8');
+    assert.equal(parseReviewUsDeadline('실시간 모집', new Date('2026-11-30T00:00:00+09:00')), '');
+    assert.equal(parseReviewUsDeadline('11.27(금) ~ 12.13(일)', new Date('2026-11-30T00:00:00+09:00')), '2026-12-13');
+    assert.deepEqual(parseReviewUsDetail(html, new Date('2026-11-30T00:00:00+09:00')), {
+      endDate: '2026-12-13',
+      description: '무드리프 퍼퓸 핸드크림 밤쉘 1개',
+      mission: '사진 3장 이상 첨부 후 인스타그램 후기 작성',
+      applyCount: 12,
+      limitCount: 3,
     });
   });
   await t.test('Ringble limits inline deadline enrichment while retaining known deadlines', () => {
