@@ -34,6 +34,7 @@ test('regression suite', async t => {
   const { detectIngramPlatform, parseIngramDeadline, parseIngramDetail } = await import('../../src/lib/scrapers/search/ingram');
   const { detectBlogLabPlatform, parseBlogLabDeadline, parseBlogLabDetail } = await import('../../src/lib/scrapers/search/bloglab');
   const { parseHukiDeadline, parseHukiDetail } = await import('../../src/lib/scrapers/search/huki');
+  const { detectPavlovuPlatform, parsePavlovuDeadline, parsePavlovuDetail } = await import('../../src/lib/scrapers/search/pavlovu');
   const { selectRingbleDeadlineEnrichment } = await import('../../src/lib/scrapers/search/ringble_categories');
   const { cancelFilterCrawl, filterCrawlKey, getKeywordCrawlStatus, hasDetailedFilters, planFilterCrawl, reserveFilterCrawl, reserveKeywordCrawl } = await import('../../src/lib/crawl-jobs');
   const fixture = (id: string, changes: Partial<Campaign> = {}): Campaign => ({ id, title: `캠페인 ${id}`, description: '식사권', platform: 'blog', category: 'food', location: '서울 중구', targetSite: '레뷰', campaignUrl: `https://www.revu.net/campaign/${id}`, imageUrl: '', applyCount: 1, limitCount: 5, endDate: '2099-12-31', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', ...changes });
@@ -532,6 +533,21 @@ test('regression suite', async t => {
       applyCount: 7,
       limitCount: 10,
       imageUrl: 'https://images.example.com/huki.jpg',
+    });
+  });
+  await t.test('Pavlovu detail keeps public calendar deadline, benefit, counts, and platform badges', () => {
+    const html = readFileSync(join(process.cwd(), 'tests/regression/fixtures/pavlovu-detail.html'), 'utf8');
+    assert.equal(parsePavlovuDeadline('<div class="pvd_facts"><div><small>신청 마감</small><b>12.02(수)</b></div></div>'), '');
+    assert.equal(detectPavlovuPlatform('쇼핑몰'), 'etc');
+    assert.equal(detectPavlovuPlatform('쇼츠 쇼핑몰'), 'youtube');
+    assert.equal(parsePavlovuDetail('<div class="pvi_r"><dt>카메라 손목</dt><dd>스트랩 블랙 중 택 1</dd></div><div class="pvi_r"><dt>배송 안내</dt><dd>3일 소요</dd></div>').description, '스트랩 블랙 중 택 1');
+    assert.deepEqual(parsePavlovuDetail(html), {
+      endDate: '2026-12-02',
+      description: '기미패치 12개입 (1박스)',
+      mission: '블로그 후기 작성',
+      applyCount: 3,
+      limitCount: 10,
+      imageUrl: 'https://pavlovu.com/data/campaign/example.jpg',
     });
   });
   await t.test('Ringble limits inline deadline enrichment while retaining known deadlines', () => {

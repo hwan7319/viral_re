@@ -14,6 +14,7 @@ import { scrape as ohmyblog } from '../lib/scrapers/search/ohmyblog';
 import { scrape as ingram } from '../lib/scrapers/search/ingram';
 import { scrape as bloglab } from '../lib/scrapers/search/bloglab';
 import { scrape as huki } from '../lib/scrapers/search/huki';
+import { scrape as pavlovu } from '../lib/scrapers/search/pavlovu';
 import { ReviewPlaceScraper } from '../lib/scrapers/06_reviewplace';
 
 const keyword = process.argv[2] === '--all' ? '' : (process.argv[2] || '맛집');
@@ -38,6 +39,7 @@ const sources: Array<[string, string, (keyword: string) => Promise<Campaign[]>, 
   ['인그램', 'ingram', ingram],
   ['블로그랩', 'bloglab', bloglab],
   ['후키', 'huki', huki],
+  ['파블로', 'pavlovu', pavlovu, 90_000],
 ];
 
 function validHttpUrl(value: string) {
