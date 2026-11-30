@@ -13,6 +13,7 @@ import { scrape as assaview } from '../lib/scrapers/search/assaview_pages';
 import { scrape as ohmyblog } from '../lib/scrapers/search/ohmyblog';
 import { scrape as ingram } from '../lib/scrapers/search/ingram';
 import { scrape as bloglab } from '../lib/scrapers/search/bloglab';
+import { scrape as huki } from '../lib/scrapers/search/huki';
 import { ReviewPlaceScraper } from '../lib/scrapers/06_reviewplace';
 
 const keyword = process.argv[2] === '--all' ? '' : (process.argv[2] || '맛집');
@@ -36,6 +37,7 @@ const sources: Array<[string, string, (keyword: string) => Promise<Campaign[]>, 
   ['리뷰플레이스', 'reviewplace', keyword => ReviewPlaceScraper.scrapeList(keyword)],
   ['인그램', 'ingram', ingram],
   ['블로그랩', 'bloglab', bloglab],
+  ['후키', 'huki', huki],
 ];
 
 function validHttpUrl(value: string) {

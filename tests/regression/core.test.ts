@@ -33,6 +33,7 @@ test('regression suite', async t => {
   const { parseComeToPlayDeadline } = await import('../../src/lib/scrapers/search/cometoplay');
   const { detectIngramPlatform, parseIngramDeadline, parseIngramDetail } = await import('../../src/lib/scrapers/search/ingram');
   const { detectBlogLabPlatform, parseBlogLabDeadline, parseBlogLabDetail } = await import('../../src/lib/scrapers/search/bloglab');
+  const { parseHukiDeadline, parseHukiDetail } = await import('../../src/lib/scrapers/search/huki');
   const { selectRingbleDeadlineEnrichment } = await import('../../src/lib/scrapers/search/ringble_categories');
   const { cancelFilterCrawl, filterCrawlKey, getKeywordCrawlStatus, hasDetailedFilters, planFilterCrawl, reserveFilterCrawl, reserveKeywordCrawl } = await import('../../src/lib/crawl-jobs');
   const fixture = (id: string, changes: Partial<Campaign> = {}): Campaign => ({ id, title: `캠페인 ${id}`, description: '식사권', platform: 'blog', category: 'food', location: '서울 중구', targetSite: '레뷰', campaignUrl: `https://www.revu.net/campaign/${id}`, imageUrl: '', applyCount: 1, limitCount: 5, endDate: '2099-12-31', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', ...changes });
@@ -519,6 +520,19 @@ test('regression suite', async t => {
       dataSource: 'detail',
     });
     assert.notEqual(resolved.category, 'health-medical');
+  });
+  await t.test('HUKI detail reads public script-backed benefit and mission with fixed-panel facts', () => {
+    const html = readFileSync(join(process.cwd(), 'tests/regression/fixtures/huki-detail.html'), 'utf8');
+    assert.equal(parseHukiDeadline('마감 임박', new Date('2026-11-30T00:00:00+09:00')), '');
+    assert.equal(parseHukiDeadline('11.17 ~ 11.30', new Date('2026-11-30T00:00:00+09:00')), '2026-11-30');
+    assert.deepEqual(parseHukiDetail(html, new Date('2026-11-30T00:00:00+09:00')), {
+      endDate: '2026-11-30',
+      description: '제공내역 : 원고료 100,000원 제공',
+      mission: '사진 30장과 블로그 포스팅을 등록해 주세요.',
+      applyCount: 7,
+      limitCount: 10,
+      imageUrl: 'https://images.example.com/huki.jpg',
+    });
   });
   await t.test('Ringble limits inline deadline enrichment while retaining known deadlines', () => {
     const unresolved = Array.from({ length: 75 }, (_, index) => fixture(`ringble-${index}`, { endDate: '' }));
