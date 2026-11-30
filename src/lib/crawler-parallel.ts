@@ -1,4 +1,5 @@
-import { insertOrUpdateCampaigns, logCrawling, type Campaign } from './db';
+import { getCrawlingHealth, insertOrUpdateCampaigns, logCrawling, type Campaign } from './db';
+import { assessSourceQuality, qualityWarningMessage, type SourceQuality } from './source-quality';
 import { scrape as gangnam } from './scrapers/search/gangnam';
 import { scrape as dinnerqueen } from './scrapers/search/dinnerqueen';
 import { scrape as fourblog } from './scrapers/search/fourblog';
@@ -37,6 +38,7 @@ export type SourceCollectionResult = {
   collectedCount: number;
   durationMs: number;
   errorMessage?: string;
+  quality?: SourceQuality;
 };
 
 export async function collectCampaignsWithReport(
@@ -47,6 +49,11 @@ export async function collectCampaignsWithReport(
 ): Promise<{ campaigns: Campaign[]; sources: SourceCollectionResult[] }> {
   const outcomes: SourceCollectionResult[] = [];
   const collected = new Map<string, Campaign>();
+  // Read the last completed run before logging this run. A warning never
+  // deletes records; it gives operators a signal to investigate source drift.
+  const priorCounts = recordHealth
+    ? new Map((await getCrawlingHealth()).filter(item => item.status === 'SUCCESS').map(item => [item.targetSite, item.collectedCount]))
+    : new Map<string, number>();
   const requested = new Set(includedSites);
   const scheduledScrapers = scrapers.filter(([targetSite]) =>
     !excludedSites.includes(targetSite) && (!requested.size || requested.has(targetSite)),
@@ -57,7 +64,19 @@ export async function collectCampaignsWithReport(
       const started = Date.now();
       try {
         const campaigns = await scrape(keyword);
-        return { targetSite, campaigns, report: { targetSite, status: campaigns.length ? 'SUCCESS' as const : 'EMPTY' as const, collectedCount: campaigns.length, durationMs: Date.now() - started } };
+        const quality = assessSourceQuality(campaigns, priorCounts.get(targetSite));
+        return {
+          targetSite,
+          campaigns,
+          report: {
+            targetSite,
+            status: campaigns.length ? 'SUCCESS' as const : 'EMPTY' as const,
+            collectedCount: campaigns.length,
+            durationMs: Date.now() - started,
+            errorMessage: qualityWarningMessage(quality),
+            quality,
+          },
+        };
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : String(error);
         return { targetSite, campaigns: [], report: { targetSite, status: 'FAILED' as const, collectedCount: 0, durationMs: Date.now() - started, errorMessage } };
