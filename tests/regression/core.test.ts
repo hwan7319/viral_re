@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NextRequest } from 'next/server';
@@ -31,6 +31,7 @@ test('regression suite', async t => {
   const { parseReviewPlaceDeadline, parseReviewPlaceApplicantCounts, cleanReviewPlaceTitle, parseReviewPlaceBenefit } = await import('../../src/lib/scrapers/06_reviewplace');
   const { extractAssaViewCategoryContext, resolveAssaViewDetailCategory } = await import('../../src/lib/scrapers/search/assaview_pages');
   const { parseComeToPlayDeadline } = await import('../../src/lib/scrapers/search/cometoplay');
+  const { detectIngramPlatform, parseIngramDeadline, parseIngramDetail } = await import('../../src/lib/scrapers/search/ingram');
   const { selectRingbleDeadlineEnrichment } = await import('../../src/lib/scrapers/search/ringble_categories');
   const { cancelFilterCrawl, filterCrawlKey, getKeywordCrawlStatus, hasDetailedFilters, planFilterCrawl, reserveFilterCrawl, reserveKeywordCrawl } = await import('../../src/lib/crawl-jobs');
   const fixture = (id: string, changes: Partial<Campaign> = {}): Campaign => ({ id, title: `캠페인 ${id}`, description: '식사권', platform: 'blog', category: 'food', location: '서울 중구', targetSite: '레뷰', campaignUrl: `https://www.revu.net/campaign/${id}`, imageUrl: '', applyCount: 1, limitCount: 5, endDate: '2099-12-31', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', ...changes });
@@ -482,6 +483,20 @@ test('regression suite', async t => {
   await t.test('ComeToPlay detail keeps its published reviewer application end date', () => {
     const html = '<span><em>리뷰어 신청</em> 09.16 ~ 09.21</span><script>var austDay = new Date(1790002799000);</script>';
     assert.equal(parseComeToPlayDeadline(html, new Date('2026-09-16T00:00:00+09:00')), '2026-09-21');
+  });
+  await t.test('Ingram detail keeps published application facts and ignores recommendation counts', () => {
+    const html = readFileSync(join(process.cwd(), 'tests/regression/fixtures/ingram-detail.html'), 'utf8');
+    assert.equal(parseIngramDeadline('상시 모집'), '');
+    assert.equal(parseIngramDeadline('신청 2026.11.18 ~ 2026.11.22'), '2026-11-22');
+    assert.equal(detectIngramPlatform('제목', '네이버 블로그 · 인스타그램'), 'blog+instagram');
+    assert.deepEqual(parseIngramDetail(html), {
+      endDate: '2026-11-22',
+      description: '생선구이 2인 식사권 제공',
+      mission: '사진 5장과 후기를 등록해 주세요.\n해시태그를 포함해 주세요.',
+      channels: '네이버 블로그 · 인스타그램',
+      applyCount: 3,
+      limitCount: 7,
+    });
   });
   await t.test('Ringble limits inline deadline enrichment while retaining known deadlines', () => {
     const unresolved = Array.from({ length: 75 }, (_, index) => fixture(`ringble-${index}`, { endDate: '' }));

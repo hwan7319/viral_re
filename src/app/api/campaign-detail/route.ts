@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
         'revu.net', 'dinnerqueen.net', 'reviewnote.co.kr', '4blog.net',
         'xn--939au0g4vj8sq.net', 'ringble.co.kr', 'cometoplay.kr', 'modublog.co.kr',
         'assaview.co.kr', 'ohmyblog.co.kr', 'reviewplace.co.kr', 'mrblog.net',
-        'mible.co.kr', 'cloudreview.co.kr', 'weble.net'
+        'mible.co.kr', 'cloudreview.co.kr', 'weble.net', 'ingram.co.kr'
       ];
       const isAllowedHost = ALLOWED_DOMAIN_PATTERNS.some(domain => 
         parsed.hostname === domain || parsed.hostname.endsWith('.' + domain)
