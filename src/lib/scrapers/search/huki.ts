@@ -44,7 +44,7 @@ export function inferHukiLocation(title: string, description: string, platform: 
   return undefined;
 }
 
-type HukiDetail = Pick<Campaign, 'endDate' | 'description' | 'mission' | 'applyCount' | 'limitCount' | 'imageUrl'>;
+type HukiDetail = Pick<Campaign, 'endDate' | 'description' | 'mission' | 'applyCount' | 'limitCount' | 'imageUrl' | 'location'>;
 
 /** HUKI embeds the source-authored rich text in a public script for Shadow DOM rendering. */
 function embeddedText(html: string, container: string): string {
@@ -66,6 +66,12 @@ export function parseHukiDeadline(value: string, now = new Date()): string {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+/** Use only a source-published address; do not derive a visit area from venue names. */
+export function extractHukiDetailLocation(value: string): string | undefined {
+  const address = text(value).match(/(?:주소|매장\s*주소)\s*[:：]?\s*([^#\n]{2,80})/i)?.[1] || '';
+  return inferCampaignLocation('', address);
+}
+
 export function parseHukiDetail(html: string, now = new Date()): HukiDetail {
   const $ = cheerio.load(html);
   const countText = text($('.info_menu li').filter((_, element) => /신청한\s*리뷰어/.test(text($(element).text()))).first().text());
@@ -73,10 +79,14 @@ export function parseHukiDetail(html: string, now = new Date()): HukiDetail {
   const schedule = text($('.right_grid ul').filter((_, element) => text($(element).find('li').first().text()) === '모집기간').first().find('li').eq(1).text());
   const fallbackBenefit = text($('.right > .black').filter((_, element) => text($(element).text()) === '제공내역').first().next('.gray').text());
   const imageUrl = $('.info_cont > .img img').first().attr('src') || '';
+  const description = embeddedText(html, 'cpBenefitsContainer') || fallbackBenefit;
+  const mission = embeddedText(html, 'cpMissionContainer');
+  const location = extractHukiDetailLocation(`${description}\n${mission}`);
   return {
     endDate: parseHukiDeadline(schedule, now),
-    description: embeddedText(html, 'cpBenefitsContainer') || fallbackBenefit,
-    mission: embeddedText(html, 'cpMissionContainer'),
+    description,
+    mission,
+    ...(location ? { location } : {}),
     applyCount: counts ? Number(counts[1].replace(/,/g, '')) : 0,
     limitCount: counts ? Number(counts[2].replace(/,/g, '')) : 0,
     imageUrl,
@@ -102,6 +112,7 @@ async function enrichDetails(campaigns: Campaign[]): Promise<void> {
         if (facts.endDate) campaign.endDate = facts.endDate;
         if (facts.description) campaign.description = facts.description;
         if (facts.mission) campaign.mission = facts.mission;
+        if (facts.location) campaign.location = facts.location;
         if (facts.imageUrl) campaign.imageUrl = facts.imageUrl;
         if (facts.limitCount > 0) {
           campaign.applyCount = facts.applyCount;

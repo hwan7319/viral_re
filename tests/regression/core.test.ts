@@ -33,7 +33,7 @@ test('regression suite', async t => {
   const { parseComeToPlayDeadline } = await import('../../src/lib/scrapers/search/cometoplay');
   const { detectIngramPlatform, parseIngramDeadline, parseIngramDetail } = await import('../../src/lib/scrapers/search/ingram');
   const { detectBlogLabPlatform, parseBlogLabDeadline, parseBlogLabDetail } = await import('../../src/lib/scrapers/search/bloglab');
-  const { parseHukiDeadline, parseHukiDetail, inferHukiLocation } = await import('../../src/lib/scrapers/search/huki');
+  const { parseHukiDeadline, parseHukiDetail, inferHukiLocation, extractHukiDetailLocation } = await import('../../src/lib/scrapers/search/huki');
   const { detectPavlovuPlatform, parsePavlovuDeadline, parsePavlovuDetail } = await import('../../src/lib/scrapers/search/pavlovu');
   const { parseReviewUsDeadline, parseReviewUsDetail } = await import('../../src/lib/scrapers/search/reviewus');
   const { cheheominDate, detectCheheominPlatform } = await import('../../src/lib/scrapers/search/cheheomin');
@@ -543,6 +543,7 @@ test('regression suite', async t => {
     assert.equal(inferHukiLocation('[부산] 체험단', '', 'blog', 'visit'), '부산');
     assert.equal(inferHukiLocation('[반려동물] 사료', '', 'blog', 'delivery'), '재택');
     assert.equal(inferHukiLocation('[원고형] 기자단', '', 'blog', 'press'), undefined);
+    assert.equal(extractHukiDetailLocation('제공내역\n주소 : 전북 정읍시 감곡면 중평길 82\n숙소 제공'), '전북 정읍시');
   });
   await t.test('Pavlovu detail keeps public calendar deadline, benefit, counts, and platform badges', () => {
     const html = readFileSync(join(process.cwd(), 'tests/regression/fixtures/pavlovu-detail.html'), 'utf8');
