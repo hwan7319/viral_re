@@ -63,12 +63,12 @@ function classifyFromText(
 
   // Explicit source categories are trusted when they are sufficiently specific.
   if (has(/(?:주점|술집|이자카야|포차|와인바|칵테일(?:바|\s*\d+잔)|펍|혼술바)/)) return 'food-pub';
-  if (has(/(?:카페|디저트|베이커리|제과|커피|타르트|케이크|구움과자)/)) return 'food-cafe';
+  if (has(/(?:카페|디저트|베이커리|제과|커피|타르트|케이크|구움과자|젤라또|아이스크림|다방)/)) return 'food-cafe';
   if (has(/(?:오마카세)/)) return 'food-omakase';
   if (has(/(?:일식|일본식|스시|초밥|사시미|라멘|돈카츠|규카츠|우동|참치|나베|야키)/)) return 'food-japanese';
-  if (has(/(?:중식|중국식|마라탕|마라샹궈|짜장|짬뽕|훠궈|양꼬치|반점)/)) return 'food-chinese';
+  if (has(/(?:중식|중국식|마라(?:탕|샹궈)?|짜장|짬뽕|훠궈|양꼬치|반점)/)) return 'food-chinese';
   if (has(/(?:양식|이탈리안|파스타|피자|피제리아|스테이크|브런치|버거|커리|샌드위치)/)) return 'food-western';
-  if (has(/(?:삼겹살|갈비|한우|소고기|돼지고기|정육|식육|고기구이|양고기|흑염소|막창|대창|양대창|뒷고기|목살|생고기|바베큐|훈제)/)) return 'food-meat';
+  if (has(/(?:삼겹살|갈비|한우|소고기|돼지고기|정육|식육|고기구이|양고기|흑염소|막창|대창|양대창|뒷고기|목살|생고기|바베큐|훈제|이베리코|등심|주물럭|오리(?:구이|백숙|주물럭)?)/)) return 'food-meat';
   if (has(/(?:떡볶이|분식|김밥|순대|닭발)/)) return 'food-snack';
   if (has(/(?:한식|국밥|씨락국|시락국|갈비|삼겹살|한우|곱창|족발|보쌈|닭갈비|감자탕|냉면|칼국수|해장국|백반|찌개|청국장|고기집|고깃집|전집|맛있는전시회|돼지|치킨|떡볶이|분식|김밥|순대|닭발|닭도리탕|육회|식육|정육|불고기|제육|쭈꾸미|돈육|소고기|샤브샤브|쌀국수|추어탕|미꾸라지|생선국수|어탕|곰탕|매운탕|알탕|코다리|찜닭|삼계탕|닭한마리|막국수|옹심이|수육|두부|순두부|낙지|아구|게장|조개|복어|장어|생선구이|생선회|수산|해물|도시락|샐러드|멸치|죽)/)) return 'food-korean';
   // A meal voucher is a reliable restaurant signal, but never enough to infer
