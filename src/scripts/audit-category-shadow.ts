@@ -1,6 +1,11 @@
+import { loadEnvConfig } from '@next/env';
 import { getDB } from '../lib/db';
 import { koreanDate } from '../lib/campaign-values';
 import { classifyCampaignShadow } from '../lib/category-engine';
+
+// Standalone scripts do not get Next.js' normal environment bootstrap.
+// Load production configuration before db.ts resolves DATA_DIR.
+loadEnvConfig(process.cwd(), false);
 
 type Row = {
   id: string; targetSite: string; title: string; description: string; mission?: string;
