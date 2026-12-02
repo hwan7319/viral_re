@@ -124,6 +124,20 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
     return [...grouped.values()];
   }, [visibleCampaigns]);
 
+  const focusMapOnUser = useCallback((point: Point) => {
+    if (!mapRef.current || !window.naver?.maps) return;
+    const maps = window.naver.maps;
+    const zoom = radiusKm === 10 ? 12 : radiusKm === 30 ? 11 : 10;
+    const focus = () => {
+      // Do not use fitBounds here: it can zoom back out to include regional
+      // centroids. A nearby search must always remain centred on the user.
+      mapRef.current.setCenter(new maps.LatLng(point.lat, point.lng));
+      mapRef.current.setZoom(zoom, false);
+    };
+    focus();
+    window.requestAnimationFrame(focus);
+  }, [radiusKm]);
+
   const updateMap = useCallback(async () => {
     if (!clientId || !elementRef.current) return;
     try {
@@ -163,8 +177,7 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
         bounds.extend(marker.getPosition());
       });
       if (userLatLng) {
-        mapRef.current.setCenter(userLatLng);
-        mapRef.current.setZoom(radiusKm === 10 ? 12 : radiusKm === 30 ? 11 : 10);
+        focusMapOnUser(userPoint);
       } else if (mapPins.length > 0) {
         mapRef.current.fitBounds(bounds, { top: 44, right: 44, bottom: 44, left: 44 });
       }
@@ -172,7 +185,7 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
     } catch (error) {
       setMapError(error instanceof Error ? error.message : '지도를 준비하지 못했습니다.');
     }
-  }, [clientId, mapPins, onCampaignClick, radiusKm, userPoint]);
+  }, [clientId, focusMapOnUser, mapPins, onCampaignClick, radiusKm, userPoint]);
 
   useEffect(() => {
     void updateMap();
@@ -189,8 +202,12 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
     setLocationState('loading');
     navigator.geolocation.getCurrentPosition(
       position => {
-        setUserPoint({ lat: position.coords.latitude, lng: position.coords.longitude });
+        const point = { lat: position.coords.latitude, lng: position.coords.longitude };
+        setUserPoint(point);
         setLocationState('granted');
+        // Apply the viewport immediately as well as through the React update.
+        // This covers an unchanged GPS coordinate on a later "갱신" click.
+        focusMapOnUser(point);
       },
       () => setLocationState('denied'),
       { enableHighAccuracy: false, timeout: 10_000, maximumAge: 5 * 60_000 },
