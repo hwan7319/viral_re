@@ -23,6 +23,7 @@
     "reclassify:active": "tsx src/scripts/reclassify-active-categories.ts",
     "reclassify:categories:v2": "tsx src/scripts/reclassify-categories-v2.ts"
     ,"audit:categories:shadow": "tsx src/scripts/audit-category-shadow.ts"
+    ,"audit:sources:keyword": "tsx src/scripts/audit-keyword-source-matches.ts"
   },
   "dependencies": {
     "axios": "^1.21.1",
