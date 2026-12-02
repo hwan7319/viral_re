@@ -77,17 +77,25 @@ export function resolvePavlovuCategory(title: string, description: string, sourc
 }
 
 /** Reads the exact application deadline emitted in Pavlovu's public calendar payload. */
-export function parsePavlovuDeadline(html: string): string {
+export function parsePavlovuDeadline(html: string, now = new Date()): string {
   const $ = cheerio.load(html);
   const calendar = $('.pvcal[data-ev]').first().attr('data-ev') || '';
   const published = calendar.match(/"t":"apply"[^}]*"e":"(\d{4}-\d{2}-\d{2})"/);
   if (published) return published[1];
+  const summary = $('meta[property="og:description"], meta[name="description"]').first().attr('content') || '';
+  const period = summary.match(/신청기간\s*(\d{1,2})\.(\d{1,2})[^~]*~\s*(\d{1,2})\.(\d{1,2})/);
+  if (period) {
+    const [, startMonth, , endMonth, endDay] = period;
+    let year = now.getFullYear();
+    if (Number(endMonth) < Number(startMonth)) year += 1;
+    return `${year}-${endMonth.padStart(2, '0')}-${endDay.padStart(2, '0')}`;
+  }
   // Older public pages expose only a display string with no year: do not guess it.
   const deadline = text($('.pvd_facts div').filter((_, element) => text($(element).find('small').text()) === '신청 마감').first().find('b').text());
   return deadline.match(/(20\d{2}-\d{2}-\d{2})/)?.[1] || '';
 }
 
-export function parsePavlovuDetail(html: string): PavlovuDetail {
+export function parsePavlovuDetail(html: string, now = new Date()): PavlovuDetail {
   const $ = cheerio.load(html);
   const detailRows = $('.pvi_r');
   const directBenefit = detailRows.filter((_, element) => text($(element).find('dt').text()) === '제공내역').first();
@@ -102,7 +110,7 @@ export function parsePavlovuDetail(html: string): PavlovuDetail {
   const mission = text($('.pvd_mis').first().find('div').text());
   const counts = text($('.pvd_chance span').first().text()).match(/(\d[\d,]*)\s*\/\s*(\d[\d,]*)\s*명\s*선정/);
   return {
-    endDate: parsePavlovuDeadline(html),
+    endDate: parsePavlovuDeadline(html, now),
     description: benefit,
     mission,
     applyCount: counts ? Number(counts[1].replace(/,/g, '')) : 0,

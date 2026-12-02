@@ -631,6 +631,7 @@ test('regression suite', async t => {
   });
   await t.test('Pavlovu detail keeps public calendar deadline, benefit, counts, and platform badges', () => {
     const html = readFileSync(join(process.cwd(), 'tests/regression/fixtures/pavlovu-detail.html'), 'utf8');
+    assert.equal(parsePavlovuDeadline('<meta property="og:description" content="신청기간 11.27(금) ~ 12.02(수)">', new Date('2026-12-01T00:00:00+09:00')), '2026-12-02');
     assert.equal(parsePavlovuDeadline('<div class="pvd_facts"><div><small>신청 마감</small><b>12.02(수)</b></div></div>'), '');
     assert.equal(detectPavlovuPlatform('쇼핑몰'), 'etc');
     assert.equal(detectPavlovuPlatform('쇼츠 쇼핑몰'), 'youtube');
