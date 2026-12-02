@@ -42,7 +42,7 @@ test('regression suite', async t => {
   const { selectRingbleDeadlineEnrichment } = await import('../../src/lib/scrapers/search/ringble_categories');
   const { requireMibleSession } = await import('../../src/lib/scrapers/search/mible');
   const { cancelFilterCrawl, filterCrawlKey, getKeywordCrawlStatus, hasDetailedFilters, planFilterCrawl, reserveFilterCrawl, reserveKeywordCrawl } = await import('../../src/lib/crawl-jobs');
-  const { isCampaignKeywordMatch, KEYWORD_SEARCH_SITES, MAINTAINED_CRAWLER_SITES } = await import('../../src/lib/crawler-parallel');
+  const { isCampaignKeywordMatch, KEYWORD_SEARCH_SITES, MAINTAINED_CRAWLER_SITES, sourceBackoffRemaining } = await import('../../src/lib/crawler-parallel');
   const fixture = (id: string, changes: Partial<Campaign> = {}): Campaign => ({ id, title: `캠페인 ${id}`, description: '식사권', platform: 'blog', category: 'food', location: '서울 중구', targetSite: '레뷰', campaignUrl: `https://www.revu.net/campaign/${id}`, imageUrl: '', applyCount: 1, limitCount: 5, endDate: '2099-12-31', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', ...changes });
   await t.test('source quality warns on structural regressions but tolerates optional fields', () => {
     const healthy = assessSourceQuality([fixture('one', { endDate: '', location: undefined }), fixture('two', { mission: '' })], 20);
@@ -161,6 +161,12 @@ test('regression suite', async t => {
   await t.test('Mible never reports an unauthenticated crawler as an empty source', () => {
     assert.throws(() => requireMibleSession(''), /approved crawler session/);
     assert.equal(requireMibleSession('approved-session'), 'approved-session');
+  });
+  await t.test('failed sources pause retries only within the bounded backoff window', () => {
+    const now = Date.parse('2026-12-02T00:00:00.000Z');
+    assert.equal(sourceBackoffRemaining('FAILED', '2026-12-01T23:00:00.000Z', now), 5 * 60 * 60_000);
+    assert.equal(sourceBackoffRemaining('SUCCESS', '2026-12-01T23:00:00.000Z', now), 0);
+    assert.equal(sourceBackoffRemaining('FAILED', '2026-12-01T12:00:00.000Z', now), 0);
   });
   await t.test('legacy general categories stay visible under the 기타 filter until normalisation finishes', async () => {
     await db.insertOrUpdateCampaigns([fixture('legacy-general', { title: '분류 근거 없음', description: '', category: 'general' })]);
