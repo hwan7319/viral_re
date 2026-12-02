@@ -36,10 +36,22 @@ export type SourceCollectionResult = {
   targetSite: string;
   status: 'SUCCESS' | 'EMPTY' | 'FAILED';
   collectedCount: number;
+  matchedCount?: number;
   durationMs: number;
   errorMessage?: string;
   quality?: SourceQuality;
 };
+
+/** A source list can be collected successfully without containing the user's query. */
+export function isCampaignKeywordMatch(campaign: Campaign, keyword: string): boolean {
+  const query = keyword.trim().toLowerCase();
+  if (!query) return true;
+  const tags = (campaign.searchKeywords || '').split(',').map(value => value.trim().toLowerCase());
+  if (tags.includes(query)) return true;
+  return [campaign.title, campaign.description, campaign.location, campaign.mission, campaign.sourceCategory]
+    .filter((value): value is string => Boolean(value))
+    .some(value => value.toLowerCase().includes(query));
+}
 
 export async function collectCampaignsWithReport(
   keyword: string,
@@ -72,6 +84,7 @@ export async function collectCampaignsWithReport(
             targetSite,
             status: campaigns.length ? 'SUCCESS' as const : 'EMPTY' as const,
             collectedCount: campaigns.length,
+            matchedCount: keyword ? campaigns.filter(campaign => isCampaignKeywordMatch(campaign, keyword)).length : campaigns.length,
             durationMs: Date.now() - started,
             errorMessage: qualityWarningMessage(quality),
             quality,
@@ -112,8 +125,8 @@ export async function crawlKeywordOnDemandWithReport(
   keyword: string,
   includedSites: readonly string[] = [],
   recordHealth = false,
-): Promise<{ collectedCount: number; sources: SourceCollectionResult[] }> {
+): Promise<{ collectedCount: number; matchedCount: number; sources: SourceCollectionResult[] }> {
   const { campaigns, sources } = await collectCampaignsWithReport(keyword, recordHealth, [], includedSites);
   if (campaigns.length) await insertOrUpdateCampaigns(campaigns);
-  return { collectedCount: campaigns.length, sources };
+  return { collectedCount: campaigns.length, matchedCount: campaigns.filter(campaign => isCampaignKeywordMatch(campaign, keyword)).length, sources };
 }

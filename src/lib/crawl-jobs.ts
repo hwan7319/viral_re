@@ -16,6 +16,7 @@ export type KeywordCrawlStatus = {
   startedAt: string;
   completedAt?: string;
   collectedCount?: number;
+  matchedCount?: number;
   failedSources?: string[];
   error?: string;
 };
@@ -138,13 +139,14 @@ export async function runKeywordCrawl(keyword: string) {
   await acquireCrawlSlot();
   if (job) keywordJobs.set(key, { ...job, status: 'running' });
   try {
-    const { collectedCount, sources } = await crawlKeywordOnDemandWithReport(keyword);
+    const { collectedCount, matchedCount, sources } = await crawlKeywordOnDemandWithReport(keyword);
     await forwardCampaigns(await queryCampaigns({ search: keyword }));
     const current = keywordJobs.get(key);
     if (current) keywordJobs.set(key, {
       ...current,
       status: 'completed',
       collectedCount,
+      matchedCount,
       failedSources: sources.filter(source => source.status === 'FAILED').map(source => source.targetSite),
       completedAt: new Date().toISOString(),
     });

@@ -41,6 +41,7 @@ test('regression suite', async t => {
   const { cheheominDate, detectCheheominPlatform } = await import('../../src/lib/scrapers/search/cheheomin');
   const { selectRingbleDeadlineEnrichment } = await import('../../src/lib/scrapers/search/ringble_categories');
   const { cancelFilterCrawl, filterCrawlKey, getKeywordCrawlStatus, hasDetailedFilters, planFilterCrawl, reserveFilterCrawl, reserveKeywordCrawl } = await import('../../src/lib/crawl-jobs');
+  const { isCampaignKeywordMatch } = await import('../../src/lib/crawler-parallel');
   const fixture = (id: string, changes: Partial<Campaign> = {}): Campaign => ({ id, title: `캠페인 ${id}`, description: '식사권', platform: 'blog', category: 'food', location: '서울 중구', targetSite: '레뷰', campaignUrl: `https://www.revu.net/campaign/${id}`, imageUrl: '', applyCount: 1, limitCount: 5, endDate: '2099-12-31', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', ...changes });
   await t.test('source quality warns on structural regressions but tolerates optional fields', () => {
     const healthy = assessSourceQuality([fixture('one', { endDate: '', location: undefined }), fixture('two', { mission: '' })], 20);
@@ -131,6 +132,11 @@ test('regression suite', async t => {
       assert.equal(memory.some(campaign => campaign.id === 'tagged-keyword'), true);
       assert.equal(memory.some(campaign => campaign.id === 'tagged-similar'), false);
     } finally { delete process.env.VERCEL; }
+  });
+  await t.test('source collection reports matching records separately from generic listings', () => {
+    assert.equal(isCampaignKeywordMatch(fixture('matched', { title: '겨울코트 체험' }), '겨울코트'), true);
+    assert.equal(isCampaignKeywordMatch(fixture('tagged', { title: '제목에 없는 공고', searchKeywords: ',겨울코트,' }), '겨울코트'), true);
+    assert.equal(isCampaignKeywordMatch(fixture('generic', { title: '일반 공고', description: '혜택 안내' }), '겨울코트'), false);
   });
   await t.test('legacy general categories stay visible under the 기타 filter until normalisation finishes', async () => {
     await db.insertOrUpdateCampaigns([fixture('legacy-general', { title: '분류 근거 없음', description: '', category: 'general' })]);
