@@ -6,6 +6,20 @@ import { CATEGORY_RULE_VERSION } from '../../category_classifier';
 
 const MAX_DETAIL_CATEGORY_ENRICH = 24;
 
+/** Reads only an explicit AssaView recruitment end date; rolling/round labels stay unknown. */
+export function parseAssaViewDeadline(html: string): string {
+  const $ = cheerio.load(html);
+  const period = $('dl').filter((_, element) => $(element).find('dd').first().text().replace(/\s+/g, '').includes('모집기간')).first().find('dd').eq(1).text().replace(/\s+/g, ' ').trim();
+  const dates = [...period.matchAll(/(?:(20)?(\d{2}))\s*(?:년|[./-])\s*(\d{1,2})\s*(?:월|[./-])\s*(\d{1,2})/g)];
+  if (!dates.length) return '';
+  const last = dates.at(-1)!;
+  const year = last[1] ? Number(`20${last[2]}`) : Number(`20${last[2]}`);
+  const month = Number(last[3]);
+  const day = Number(last[4]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return '';
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
 /** Only campaign hashtags are extracted; navigation/footer text is excluded. */
 export function extractAssaViewCategoryContext(html: string): string {
   const $ = cheerio.load(html);
@@ -22,13 +36,16 @@ export function extractAssaViewCategoryContext(html: string): string {
 }
 
 async function enrichUnknownCategoryDetails(campaigns: Campaign[]): Promise<void> {
-  const candidates = campaigns.filter(campaign => campaign.category === 'etc').slice(0, MAX_DETAIL_CATEGORY_ENRICH);
+  const candidates = campaigns.filter(campaign => campaign.category === 'etc' || !campaign.endDate).slice(0, MAX_DETAIL_CATEGORY_ENRICH);
   const concurrency = 6;
   for (let offset = 0; offset < candidates.length; offset += concurrency) {
     await Promise.all(candidates.slice(offset, offset + concurrency).map(async campaign => {
       try {
         const response = await axios.get(campaign.campaignUrl, { headers: HEADERS, timeout: 6_000 });
-        const context = extractAssaViewCategoryContext(String(response.data || ''));
+        const html = String(response.data || '');
+        const deadline = parseAssaViewDeadline(html);
+        if (deadline) campaign.endDate = deadline;
+        const context = extractAssaViewCategoryContext(html);
         const resolved = resolveAssaViewDetailCategory(campaign.title, campaign.description, context);
         if (!resolved) return;
         campaign.dataSource = 'detail';

@@ -31,7 +31,7 @@ test('regression suite', async t => {
   const { ensureFilterValue, hasAllFilterValues, toggleFilterGroup, toggleFilterValue, toggleScopedLocation, selectProvinceLocation } = await import('../../src/lib/filter-selection');
   const { parseCloudReviewDetail, parseCloudReviewMainImage, extractCloudReviewSourceCategory } = await import('../../src/lib/scrapers/search/cloudreview');
   const { parseReviewPlaceDeadline, parseReviewPlaceApplicantCounts, cleanReviewPlaceTitle, parseReviewPlaceBenefit } = await import('../../src/lib/scrapers/06_reviewplace');
-  const { extractAssaViewCategoryContext, resolveAssaViewDetailCategory } = await import('../../src/lib/scrapers/search/assaview_pages');
+  const { extractAssaViewCategoryContext, parseAssaViewDeadline, resolveAssaViewDetailCategory } = await import('../../src/lib/scrapers/search/assaview_pages');
   const { parseComeToPlayDeadline } = await import('../../src/lib/scrapers/search/cometoplay');
   const { detectIngramPlatform, parseIngramDeadline, parseIngramDetail } = await import('../../src/lib/scrapers/search/ingram');
   const { detectBlogLabPlatform, matchesBlogLabKeyword, parseBlogLabDeadline, parseBlogLabDetail } = await import('../../src/lib/scrapers/search/bloglab');
@@ -452,6 +452,8 @@ test('regression suite', async t => {
     assert.equal(classifyCampaignCategory('방탄꼭지', context), 'fashion-clothing');
     assert.equal(resolveAssaViewDetailCategory('방탄꼭지', '', context)?.category, 'fashion-clothing');
     assert.equal(resolveAssaViewDetailCategory('빨래집게', '', '호주 여행 추천')?.category, undefined);
+    assert.equal(parseAssaViewDeadline('<dl><dd>모집기간</dd><dd>26년 09월 16일(수) ~ 26년 09월 22일(화)</dd></dl>'), '2026-09-22');
+    assert.equal(parseAssaViewDeadline('<dl><dd>모집기간</dd><dd>선착순 모집 마감까지</dd></dl>'), '');
   });
   await t.test('ReviewPlace detail keeps its published recruitment end date', () => {
     const html = '<main>모집기간 09.16 ~ 09.28 리뷰어발표 09.29</main>';
