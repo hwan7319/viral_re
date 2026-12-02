@@ -34,7 +34,7 @@ test('regression suite', async t => {
   const { extractAssaViewCategoryContext, resolveAssaViewDetailCategory } = await import('../../src/lib/scrapers/search/assaview_pages');
   const { parseComeToPlayDeadline } = await import('../../src/lib/scrapers/search/cometoplay');
   const { detectIngramPlatform, parseIngramDeadline, parseIngramDetail } = await import('../../src/lib/scrapers/search/ingram');
-  const { detectBlogLabPlatform, parseBlogLabDeadline, parseBlogLabDetail } = await import('../../src/lib/scrapers/search/bloglab');
+  const { detectBlogLabPlatform, matchesBlogLabKeyword, parseBlogLabDeadline, parseBlogLabDetail } = await import('../../src/lib/scrapers/search/bloglab');
   const { parseHukiDeadline, parseHukiDetail, inferHukiLocation, extractHukiDetailLocation } = await import('../../src/lib/scrapers/search/huki');
   const { detectPavlovuPlatform, inferPavlovuLocation, parsePavlovuDeadline, parsePavlovuDetail, resolvePavlovuCategory } = await import('../../src/lib/scrapers/search/pavlovu');
   const { parseReviewUsDeadline, parseReviewUsDetail } = await import('../../src/lib/scrapers/search/reviewus');
@@ -594,6 +594,11 @@ test('regression suite', async t => {
       dataSource: 'detail',
     });
     assert.notEqual(resolved.category, 'health-medical');
+  });
+  await t.test('BlogLab keyword matching normalizes location brackets without broadening token matches', () => {
+    const campaign = fixture('bloglab-keyword', { title: '[부천] 카페 이용권', description: '아메리카노 제공', location: '경기 부천시' });
+    assert.equal(matchesBlogLabKeyword(campaign, '부천 카페'), true);
+    assert.equal(matchesBlogLabKeyword(campaign, '부천 맛집'), false);
   });
   await t.test('HUKI detail reads public script-backed benefit and mission with fixed-panel facts', () => {
     const html = readFileSync(join(process.cwd(), 'tests/regression/fixtures/huki-detail.html'), 'utf8');

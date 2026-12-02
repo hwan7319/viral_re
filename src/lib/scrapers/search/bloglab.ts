@@ -6,6 +6,15 @@ import { detectPlatform, HEADERS, inferCampaignLocation } from '../../scraper-ut
 
 const BASE_URL = 'https://www.bloglab.kr';
 const text = (value: string) => value.replace(/\s+/g, ' ').trim();
+const searchableText = (value: string) => text(value).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ');
+
+/** BlogLab wraps location labels in brackets, so "부천 카페" must match "[부천] 카페". */
+export function matchesBlogLabKeyword(campaign: Pick<Campaign, 'title' | 'description' | 'mission' | 'location'>, keyword: string): boolean {
+  const tokens = searchableText(keyword).split(' ').filter(Boolean);
+  if (!tokens.length) return true;
+  const haystack = searchableText(`${campaign.title} ${campaign.description} ${campaign.mission || ''} ${campaign.location || ''}`);
+  return tokens.every(token => haystack.includes(token));
+}
 
 type BlogLabDetail = Pick<Campaign, 'endDate' | 'description' | 'mission' | 'applyCount' | 'limitCount'>;
 
@@ -152,8 +161,9 @@ export async function scrape(keyword: string): Promise<Campaign[]> {
 
   const campaigns = [...collected.values()];
   await enrichDetails(campaigns);
-  const normalizedKeyword = text(keyword).toLowerCase();
-  return normalizedKeyword
-    ? campaigns.filter(campaign => text(`${campaign.title} ${campaign.description} ${campaign.mission || ''} ${campaign.location || ''}`).toLowerCase().includes(normalizedKeyword))
-    : campaigns;
+  const normalizedKeyword = text(keyword);
+  if (!normalizedKeyword) return campaigns;
+  return campaigns
+    .filter(campaign => matchesBlogLabKeyword(campaign, normalizedKeyword))
+    .map(campaign => ({ ...campaign, searchKeywords: `,${normalizedKeyword},` }));
 }
