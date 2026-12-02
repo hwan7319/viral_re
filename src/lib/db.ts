@@ -409,6 +409,7 @@ export async function queryCampaigns(filters: {
           const locLower = (c.location || '').toLowerCase();
           const missionLower = (c.mission || '').toLowerCase();
           const siteLower = (c.targetSite || '').toLowerCase();
+          const keywordTags = (c.searchKeywords || '').split(',').map(value => value.trim().toLowerCase());
 
           const titleMatch = titleLower.includes(s);
           const descMatch = descLower.includes(s) && 
@@ -419,8 +420,9 @@ export async function queryCampaigns(filters: {
           const locMatch = locLower.includes(s);
           const missionMatch = missionLower.includes(s);
           const siteMatch = siteLower.includes(s);
+          const keywordTagMatch = keywordTags.includes(s);
 
-          return titleMatch || descMatch || locMatch || missionMatch || siteMatch;
+          return titleMatch || descMatch || locMatch || missionMatch || siteMatch || keywordTagMatch;
         });
       }
     }
@@ -480,11 +482,11 @@ export async function queryCampaigns(filters: {
   if (filters.search) {
     const s = filters.search.trim().replace(/[\\%_]/g, '\\$&');
     if (s) {
-      query += ' AND (title LIKE ? OR (description LIKE ? AND description NOT LIKE ? AND description NOT LIKE ? AND description NOT LIKE ? AND description NOT LIKE ?) OR location LIKE ? OR mission LIKE ? OR targetSite LIKE ?)';
+      query += ' AND (title LIKE ? OR (description LIKE ? AND description NOT LIKE ? AND description NOT LIKE ? AND description NOT LIKE ? AND description NOT LIKE ?) OR location LIKE ? OR mission LIKE ? OR targetSite LIKE ? OR searchKeywords LIKE ?)';
       const searchParam = `%${s}%`;
       const noParam1 = `%${s} 제공불가%`;
       const noParam2 = `%${s} 제공 불가%`;
-      params.push(searchParam, searchParam, noParam1, noParam2, `%${s} 제외%`, `%${s} 불가%`, searchParam, searchParam, searchParam);
+      params.push(searchParam, searchParam, noParam1, noParam2, `%${s} 제외%`, `%${s} 불가%`, searchParam, searchParam, searchParam, `%,${s},%`);
     }
   }
 

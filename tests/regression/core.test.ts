@@ -70,7 +70,7 @@ test('regression suite', async t => {
     });
   });
   const rows = Array.from({ length: 350 }, (_, i) => fixture(`campaign-${String(i).padStart(3, '0')}`));
-  rows.push(fixture('expired', { endDate: '2020-01-01' }), fixture('unknown-current', { endDate: '', updatedAt: new Date().toISOString() }), fixture('unknown-stale', { endDate: '', updatedAt: '2020-01-01T00:00:00Z' }), fixture('busan', { location: '부산 중구' }), fixture('negative', { description: '치킨 제외' }), fixture('no-limit', { limitCount: 0, applyCount: 1000 }), fixture('percent', { title: '할인 50%' }));
+  rows.push(fixture('expired', { endDate: '2020-01-01' }), fixture('unknown-current', { endDate: '', updatedAt: new Date().toISOString() }), fixture('unknown-stale', { endDate: '', updatedAt: '2020-01-01T00:00:00Z' }), fixture('busan', { location: '부산 중구' }), fixture('negative', { description: '치킨 제외' }), fixture('no-limit', { limitCount: 0, applyCount: 1000 }), fixture('percent', { title: '할인 50%' }), fixture('tagged-keyword', { title: '제목에 없는 공고', description: '혜택 안내', searchKeywords: ',겨울코트,' }), fixture('tagged-similar', { title: '제목에 없는 다른 공고', description: '혜택 안내', searchKeywords: ',겨울코트니,' }));
   await db.insertOrUpdateCampaigns(rows);
   await t.test('trending keywords remain visible before organic search logs accumulate', async () => {
     const initial = await db.getTrendingKeywords();
@@ -112,13 +112,25 @@ test('regression suite', async t => {
     assert.equal((await campaigns(new NextRequest('http://localhost:3000/api/campaigns?limit=-1'))).status, 400);
   });
   await t.test('SQLite and memory engines match on filters, expiry, and zero-limit sorting', async () => {
-    for (const filters of [{}, { location: '서울 중구' }, { search: '치킨' }, { search: '%' }, { search: '_' }, { sortBy: 'popular' }, { type: 'visit' }, { type: 'delivery' }]) {
+    for (const filters of [{}, { location: '서울 중구' }, { search: '치킨' }, { search: '겨울코트' }, { search: '%' }, { search: '_' }, { sortBy: 'popular' }, { type: 'visit' }, { type: 'delivery' }]) {
       const sql = await db.queryCampaigns(filters);
       process.env.VERCEL = '1';
       (globalThis as typeof globalThis & { memoryCampaigns: Campaign[] }).memoryCampaigns = structuredClone(rows);
       try { assert.deepEqual((await db.queryCampaigns(filters)).map(c => c.id), sql.map(c => c.id)); }
       finally { delete process.env.VERCEL; }
     }
+  });
+  await t.test('on-demand search tags are exact searchable terms in both database engines', async () => {
+    const sql = await db.queryCampaigns({ search: '겨울코트' });
+    assert.equal(sql.some(campaign => campaign.id === 'tagged-keyword'), true);
+    assert.equal(sql.some(campaign => campaign.id === 'tagged-similar'), false);
+    process.env.VERCEL = '1';
+    (globalThis as typeof globalThis & { memoryCampaigns: Campaign[] }).memoryCampaigns = structuredClone(rows);
+    try {
+      const memory = await db.queryCampaigns({ search: '겨울코트' });
+      assert.equal(memory.some(campaign => campaign.id === 'tagged-keyword'), true);
+      assert.equal(memory.some(campaign => campaign.id === 'tagged-similar'), false);
+    } finally { delete process.env.VERCEL; }
   });
   await t.test('legacy general categories stay visible under the 기타 filter until normalisation finishes', async () => {
     await db.insertOrUpdateCampaigns([fixture('legacy-general', { title: '분류 근거 없음', description: '', category: 'general' })]);
