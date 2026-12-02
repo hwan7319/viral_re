@@ -24,7 +24,9 @@ const nextConfig: NextConfig = {
           },
           {
             key: 'Permissions-Policy',
-            value: 'camera=(), microphone=(), geolocation=()',
+            // Nearby campaign search requests location only after an explicit
+            // user action. Keep camera and microphone denied site-wide.
+            value: 'camera=(), microphone=(), geolocation=(self)',
           },
           {
             key: 'Strict-Transport-Security',
