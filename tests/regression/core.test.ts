@@ -95,6 +95,16 @@ test('regression suite', async t => {
       executedAt: health.find(item => item.targetSite === '테스트 출처')?.executedAt,
     });
   });
+  await t.test('keyword crawl audits retain source-level match evidence', async () => {
+    await db.logKeywordCrawl('동기화점검', [
+      { targetSite: '정상 출처', status: 'SUCCESS', collectedCount: 4, matchedCount: 2, durationMs: 120 },
+      { targetSite: '실패 출처', status: 'FAILED', collectedCount: 0, matchedCount: 0, durationMs: 80, errorMessage: 'upstream blocked' },
+    ]);
+    const audit = await db.getLatestKeywordCrawlAudit('동기화점검');
+    assert.deepEqual(audit.map(item => [item.targetSite, item.status, item.collectedCount, item.matchedCount]), [
+      ['실패 출처', 'FAILED', 0, 0], ['정상 출처', 'SUCCESS', 4, 2],
+    ]);
+  });
   await t.test('expired campaigns retain their original deadline and are excluded', async () => {
     assert.equal((await db.getCampaignById('expired'))?.endDate, '2020-01-01');
     assert.equal((await db.queryCampaigns({})).some(c => c.id === 'expired'), false);

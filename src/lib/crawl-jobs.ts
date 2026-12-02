@@ -17,6 +17,8 @@ export type KeywordCrawlStatus = {
   completedAt?: string;
   collectedCount?: number;
   matchedCount?: number;
+  searchedSourceCount?: number;
+  matchedSourceCount?: number;
   failedSources?: string[];
   error?: string;
 };
@@ -147,6 +149,8 @@ export async function runKeywordCrawl(keyword: string) {
       status: 'completed',
       collectedCount,
       matchedCount,
+      searchedSourceCount: sources.length,
+      matchedSourceCount: sources.filter(source => (source.matchedCount || 0) > 0).length,
       failedSources: sources.filter(source => source.status === 'FAILED').map(source => source.targetSite),
       completedAt: new Date().toISOString(),
     });

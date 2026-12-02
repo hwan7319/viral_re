@@ -260,6 +260,20 @@ async function initializeDB(): Promise<Database> {
       executedAt TEXT DEFAULT (datetime('now', 'localtime'))
     );
 
+    -- A keyword run needs source-level evidence: a large returned list is not
+    -- proof that any record actually matched the user's query.
+    CREATE TABLE IF NOT EXISTS keyword_crawl_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      keyword TEXT NOT NULL,
+      targetSite TEXT NOT NULL,
+      status TEXT NOT NULL,
+      collectedCount INTEGER DEFAULT 0,
+      matchedCount INTEGER DEFAULT 0,
+      durationMs INTEGER DEFAULT 0,
+      errorMessage TEXT,
+      executedAt TEXT NOT NULL
+    );
+
     -- 🔑 실제 회원 관리를 위한 users 테이블 추가
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
@@ -310,6 +324,7 @@ async function initializeDB(): Promise<Database> {
     CREATE INDEX IF NOT EXISTS idx_user_bookmarks_user ON user_bookmarks (userId);
     CREATE INDEX IF NOT EXISTS idx_search_logs_keyword ON search_logs (keyword);
     CREATE INDEX IF NOT EXISTS idx_keyword_blog_snapshots_keyword ON keyword_blog_snapshots (keyword, observedOn);
+    CREATE INDEX IF NOT EXISTS idx_keyword_crawl_logs_keyword ON keyword_crawl_logs (keyword, executedAt DESC);
   `);
 
   // [하이브리드 대응] 기존 테이블에 searchKeywords 컬럼이 없는 구버전 DB 대비 컬럼 안전 추가
@@ -872,6 +887,64 @@ export async function getCrawlingHealth(): Promise<CrawlingHealth[]> {
     ) latest ON latest.latestId = l.id
     ORDER BY l.targetSite ASC
   `);
+}
+
+export interface KeywordCrawlLog {
+  keyword: string;
+  targetSite: string;
+  status: 'SUCCESS' | 'EMPTY' | 'FAILED';
+  collectedCount: number;
+  matchedCount: number;
+  durationMs: number;
+  errorMessage?: string;
+}
+
+export type KeywordCrawlSourceInput = Omit<KeywordCrawlLog, 'keyword' | 'matchedCount'> & {
+  matchedCount?: number;
+};
+
+export interface KeywordCrawlAudit extends Omit<KeywordCrawlLog, 'keyword' | 'errorMessage'> {
+  errorMessage: string | null;
+  executedAt: string;
+}
+
+/** Persist source evidence for a user-triggered keyword crawl, retaining 30 days. */
+export async function logKeywordCrawl(keyword: string, sources: readonly KeywordCrawlSourceInput[]): Promise<void> {
+  const normalized = keyword.trim().toLowerCase();
+  if (!normalized || !sources.length) return;
+  try {
+    await serializeWrite(async () => {
+      const db = await getDB();
+      const executedAt = new Date().toISOString();
+      for (const source of sources) {
+        await db.run(
+          `INSERT INTO keyword_crawl_logs
+           (keyword, targetSite, status, collectedCount, matchedCount, durationMs, errorMessage, executedAt)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [normalized, source.targetSite, source.status, source.collectedCount, source.matchedCount || 0, source.durationMs, source.errorMessage || null, executedAt],
+        );
+      }
+      await db.run("DELETE FROM keyword_crawl_logs WHERE datetime(executedAt) < datetime('now', '-30 days')");
+    });
+  } catch (error) {
+    // Telemetry must never turn an otherwise successful collection into a user-visible failure.
+    console.error('Failed to log keyword crawl audit:', error);
+  }
+}
+
+export async function getLatestKeywordCrawlAudit(keyword: string): Promise<KeywordCrawlAudit[]> {
+  const normalized = keyword.trim().toLowerCase();
+  if (!normalized) return [];
+  const db = await getDB();
+  const latest = await db.get<{ executedAt: string }>(
+    'SELECT MAX(executedAt) AS executedAt FROM keyword_crawl_logs WHERE keyword = ?', [normalized],
+  );
+  if (!latest?.executedAt) return [];
+  return db.all<KeywordCrawlAudit[]>(
+    `SELECT targetSite, status, collectedCount, matchedCount, durationMs, errorMessage, executedAt
+     FROM keyword_crawl_logs WHERE keyword = ? AND executedAt = ? ORDER BY targetSite ASC`,
+    [normalized, latest.executedAt],
+  );
 }
 
 // 🔑 회원 정보 Upsert

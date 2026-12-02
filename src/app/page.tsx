@@ -2124,10 +2124,15 @@ export default function Home() {
             setMatchedCount(refreshed.totalCount);
             setNextOffset(refreshed.nextOffset);
             const failedSources = refreshed.crawlStatus?.failedSources || [];
+            const searchedSources = refreshed.crawlStatus?.searchedSourceCount;
+            const matchedSources = refreshed.crawlStatus?.matchedSourceCount;
+            const coverage = searchedSources != null && matchedSources != null
+              ? ` (${searchedSources}개 출처 조회, ${matchedSources}개 출처 실매칭)`
+              : '';
             if (failedSources.length) {
-              showToast(`'${appliedFilters.search}' 결과를 갱신했습니다. ${failedSources.join(', ')} 수집은 실패해 기존 데이터가 표시됩니다.`, 'info');
+              showToast(`'${appliedFilters.search}' 결과를 갱신했습니다${coverage}. ${failedSources.join(', ')} 수집은 실패해 기존 데이터가 표시됩니다.`, 'info');
             } else {
-              showToast(`'${appliedFilters.search}' 최신 수집 결과가 반영되었습니다.`, 'success');
+              showToast(`'${appliedFilters.search}' 최신 수집 결과가 반영되었습니다${coverage}.`, 'success');
             }
             return;
           }

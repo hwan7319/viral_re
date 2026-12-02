@@ -1,4 +1,4 @@
-import { getCrawlingHealth, insertOrUpdateCampaigns, logCrawling, type Campaign } from './db';
+import { getCrawlingHealth, insertOrUpdateCampaigns, logCrawling, logKeywordCrawl, type Campaign } from './db';
 import { assessSourceQuality, qualityWarningMessage, type SourceQuality } from './source-quality';
 import { scrape as gangnam } from './scrapers/search/gangnam';
 import { scrape as dinnerqueen } from './scrapers/search/dinnerqueen';
@@ -130,5 +130,8 @@ export async function crawlKeywordOnDemandWithReport(
 ): Promise<{ collectedCount: number; matchedCount: number; sources: SourceCollectionResult[] }> {
   const { campaigns, sources } = await collectCampaignsWithReport(keyword, recordHealth, [], includedSites);
   if (campaigns.length) await insertOrUpdateCampaigns(campaigns);
+  // Keep source-by-source evidence even though normal keyword crawls do not
+  // update broad source freshness. It is used to diagnose first-search gaps.
+  if (keyword.trim()) await logKeywordCrawl(keyword, sources);
   return { collectedCount: campaigns.length, matchedCount: campaigns.filter(campaign => isCampaignKeywordMatch(campaign, keyword)).length, sources };
 }
