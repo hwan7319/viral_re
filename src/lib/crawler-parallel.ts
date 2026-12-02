@@ -24,13 +24,14 @@ export { detectPlatform, generateRealMission } from './scraper-utils';
 // returned 404 and previously made a healthy source look like a partial failure.
 const reviewplace = (keyword: string) => ReviewPlaceScraper.scrapeList(keyword);
 const scrapers = [
-  ['강남맛집', gangnam], ['디너의여왕', dinnerqueen], ['포블로그', fourblog], ['리뷰노트', reviewnote],
-  ['클라우드리뷰', cloudreview], ['레뷰', revu], ['미블', mible], ['링블', ringble_categories],
-  ['놀러와체험단', cometoplay], ['모블', modublog], ['아싸뷰', assaview_pages], ['오마이블로그', ohmyblog],
-  ['리뷰플레이스', reviewplace], ['인그램', ingram], ['블로그랩', bloglab], ['후키', huki], ['파블로', pavlovu], ['리뷰어스', reviewus], ['체험인', cheheomin],
+  { targetSite: '강남맛집', scrape: gangnam, supportsKeywordSearch: true }, { targetSite: '디너의여왕', scrape: dinnerqueen, supportsKeywordSearch: true }, { targetSite: '포블로그', scrape: fourblog, supportsKeywordSearch: true }, { targetSite: '리뷰노트', scrape: reviewnote, supportsKeywordSearch: true },
+  { targetSite: '클라우드리뷰', scrape: cloudreview, supportsKeywordSearch: true }, { targetSite: '레뷰', scrape: revu, supportsKeywordSearch: true }, { targetSite: '미블', scrape: mible, supportsKeywordSearch: true }, { targetSite: '링블', scrape: ringble_categories, supportsKeywordSearch: false },
+  { targetSite: '놀러와체험단', scrape: cometoplay, supportsKeywordSearch: true }, { targetSite: '모블', scrape: modublog, supportsKeywordSearch: true }, { targetSite: '아싸뷰', scrape: assaview_pages, supportsKeywordSearch: true }, { targetSite: '오마이블로그', scrape: ohmyblog, supportsKeywordSearch: true },
+  { targetSite: '리뷰플레이스', scrape: reviewplace, supportsKeywordSearch: true }, { targetSite: '인그램', scrape: ingram, supportsKeywordSearch: true }, { targetSite: '블로그랩', scrape: bloglab, supportsKeywordSearch: true }, { targetSite: '후키', scrape: huki, supportsKeywordSearch: true }, { targetSite: '파블로', scrape: pavlovu, supportsKeywordSearch: true }, { targetSite: '리뷰어스', scrape: reviewus, supportsKeywordSearch: true }, { targetSite: '체험인', scrape: cheheomin, supportsKeywordSearch: true },
 ] as const;
 
-export const MAINTAINED_CRAWLER_SITES = scrapers.map(([targetSite]) => targetSite);
+export const MAINTAINED_CRAWLER_SITES = scrapers.map(({ targetSite }) => targetSite);
+export const KEYWORD_SEARCH_SITES = scrapers.filter(({ supportsKeywordSearch }) => supportsKeywordSearch).map(({ targetSite }) => targetSite);
 
 export type SourceCollectionResult = {
   targetSite: string;
@@ -67,12 +68,13 @@ export async function collectCampaignsWithReport(
     ? new Map((await getCrawlingHealth()).filter(item => item.status === 'SUCCESS').map(item => [item.targetSite, item.collectedCount]))
     : new Map<string, number>();
   const requested = new Set(includedSites);
-  const scheduledScrapers = scrapers.filter(([targetSite]) =>
-    !excludedSites.includes(targetSite) && (!requested.size || requested.has(targetSite)),
+  const hasKeyword = Boolean(keyword.trim());
+  const scheduledScrapers = scrapers.filter(({ targetSite, supportsKeywordSearch }) =>
+    !excludedSites.includes(targetSite) && (!requested.size || requested.has(targetSite)) && (!hasKeyword || supportsKeywordSearch),
   );
   // Limit concurrent sites, not the number of returned campaigns.
   for (let offset = 0; offset < scheduledScrapers.length; offset += 3) {
-    const results = await Promise.all(scheduledScrapers.slice(offset, offset + 3).map(async ([targetSite, scrape]) => {
+    const results = await Promise.all(scheduledScrapers.slice(offset, offset + 3).map(async ({ targetSite, scrape }) => {
       const started = Date.now();
       try {
         const campaigns = await scrape(keyword);
