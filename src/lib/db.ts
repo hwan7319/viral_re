@@ -947,6 +947,39 @@ export async function getLatestKeywordCrawlAudit(keyword: string): Promise<Keywo
   );
 }
 
+export interface KeywordSourceCoverage {
+  targetSite: string;
+  totalRuns: number;
+  successRuns: number;
+  emptyRuns: number;
+  failedRuns: number;
+  matchingRuns: number;
+  collectedCount: number;
+  matchedCount: number;
+  averageDurationMs: number;
+  lastExecutedAt: string;
+}
+
+/** Aggregate the retained keyword audits without treating a valid zero-match as a failure. */
+export async function getKeywordSourceCoverage(): Promise<KeywordSourceCoverage[]> {
+  const db = await getDB();
+  return db.all<KeywordSourceCoverage[]>(`
+    SELECT targetSite,
+      COUNT(*) AS totalRuns,
+      SUM(CASE WHEN status = 'SUCCESS' THEN 1 ELSE 0 END) AS successRuns,
+      SUM(CASE WHEN status = 'EMPTY' THEN 1 ELSE 0 END) AS emptyRuns,
+      SUM(CASE WHEN status = 'FAILED' THEN 1 ELSE 0 END) AS failedRuns,
+      SUM(CASE WHEN matchedCount > 0 THEN 1 ELSE 0 END) AS matchingRuns,
+      SUM(collectedCount) AS collectedCount,
+      SUM(matchedCount) AS matchedCount,
+      ROUND(AVG(durationMs)) AS averageDurationMs,
+      MAX(executedAt) AS lastExecutedAt
+    FROM keyword_crawl_logs
+    GROUP BY targetSite
+    ORDER BY failedRuns DESC, matchingRuns DESC, targetSite ASC
+  `);
+}
+
 // 🔑 회원 정보 Upsert
 export async function upsertUser(user: Omit<User, 'createdAt' | 'updatedAt'>): Promise<User> {
   const db = await getDB();

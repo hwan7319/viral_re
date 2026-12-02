@@ -104,6 +104,13 @@ test('regression suite', async t => {
     assert.deepEqual(audit.map(item => [item.targetSite, item.status, item.collectedCount, item.matchedCount]), [
       ['실패 출처', 'FAILED', 0, 0], ['정상 출처', 'SUCCESS', 4, 2],
     ]);
+    const coverage = await db.getKeywordSourceCoverage();
+    assert.deepEqual(coverage.find(item => item.targetSite === '정상 출처') && {
+      totalRuns: coverage.find(item => item.targetSite === '정상 출처')?.totalRuns,
+      successRuns: coverage.find(item => item.targetSite === '정상 출처')?.successRuns,
+      matchingRuns: coverage.find(item => item.targetSite === '정상 출처')?.matchingRuns,
+      matchedCount: coverage.find(item => item.targetSite === '정상 출처')?.matchedCount,
+    }, { totalRuns: 1, successRuns: 1, matchingRuns: 1, matchedCount: 2 });
   });
   await t.test('expired campaigns retain their original deadline and are excluded', async () => {
     assert.equal((await db.getCampaignById('expired'))?.endDate, '2020-01-01');
