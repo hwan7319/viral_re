@@ -12,6 +12,7 @@ declare global {
 
 type Point = { lat: number; lng: number };
 type LocatedCampaign = Campaign & { point: Point; distanceKm: number | undefined };
+type MapPin = { point: Point; campaigns: LocatedCampaign[] };
 
 // The crawled sources normally disclose an administrative area rather than an
 // address. These centroids deliberately power an *approximate* map only; they
@@ -92,6 +93,7 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
   const [userPoint, setUserPoint] = useState<Point | null>(null);
   const [locationState, setLocationState] = useState<'idle' | 'loading' | 'granted' | 'denied'>('idle');
   const [mapError, setMapError] = useState<string | null>(null);
+  const [radiusKm, setRadiusKm] = useState<10 | 30 | 50>(30);
 
   const locatedCampaigns = useMemo<LocatedCampaign[]>(() => {
     const located: LocatedCampaign[] = [];
@@ -101,50 +103,76 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
     });
     return located
       .sort((a, b) => (a.distanceKm ?? Number.MAX_SAFE_INTEGER) - (b.distanceKm ?? Number.MAX_SAFE_INTEGER))
-      .slice(0, 80);
+      .slice(0, 250);
   }, [campaigns, userPoint]);
+
+  // Before the user opts in to location, the map is a broad regional overview.
+  // After opt-in, it becomes a real nearby search and never fits the whole
+  // country merely because distant campaigns happen to be in the result set.
+  const visibleCampaigns = useMemo(() => userPoint
+    ? locatedCampaigns.filter(campaign => (campaign.distanceKm ?? Infinity) <= radiusKm).slice(0, 80)
+    : locatedCampaigns.slice(0, 80), [locatedCampaigns, radiusKm, userPoint]);
+
+  const mapPins = useMemo<MapPin[]>(() => {
+    const grouped = new Map<string, MapPin>();
+    visibleCampaigns.forEach(campaign => {
+      const key = `${campaign.point.lat}:${campaign.point.lng}`;
+      const current = grouped.get(key);
+      if (current) current.campaigns.push(campaign);
+      else grouped.set(key, { point: campaign.point, campaigns: [campaign] });
+    });
+    return [...grouped.values()];
+  }, [visibleCampaigns]);
 
   const updateMap = useCallback(async () => {
     if (!clientId || !elementRef.current) return;
     try {
       await loadNaverMap(clientId);
       const maps = window.naver.maps;
-      const center = userPoint || locatedCampaigns[0]?.point || { lat: 37.5665, lng: 126.9780 };
+      const center = userPoint || mapPins[0]?.point || { lat: 37.5665, lng: 126.9780 };
       if (!mapRef.current) {
         mapRef.current = new maps.Map(elementRef.current, {
           center: new maps.LatLng(center.lat, center.lng),
-          zoom: userPoint ? 11 : 8,
+          zoom: userPoint ? (radiusKm === 10 ? 12 : radiusKm === 30 ? 11 : 10) : 8,
           zoomControl: true,
           zoomControlOptions: { position: maps.Position.TOP_RIGHT },
         });
       }
       markersRef.current.forEach(marker => marker.setMap(null));
       markersRef.current = [];
+      const userLatLng = userPoint && new maps.LatLng(userPoint.lat, userPoint.lng);
       if (userPoint) {
         markersRef.current.push(new maps.Marker({
-          position: new maps.LatLng(userPoint.lat, userPoint.lng), map: mapRef.current,
-          icon: { content: '<div style="width:16px;height:16px;border-radius:50%;background:#4f46e5;border:3px solid #fff;box-shadow:0 1px 8px rgba(0,0,0,.35)"></div>', anchor: new maps.Point(8, 8) },
+          position: userLatLng, map: mapRef.current,
+          icon: { content: '<div style="width:20px;height:20px;border-radius:50%;background:#4f46e5;border:4px solid #fff;box-shadow:0 1px 8px rgba(0,0,0,.38)"></div>', anchor: new maps.Point(10, 10) },
           title: '내 현재 위치',
         }));
       }
       const bounds = new maps.LatLngBounds();
-      if (userPoint) bounds.extend(new maps.LatLng(userPoint.lat, userPoint.lng));
-      locatedCampaigns.forEach(campaign => {
+      if (userLatLng) bounds.extend(userLatLng);
+      mapPins.forEach(pin => {
+        const campaign = pin.campaigns[0];
+        const label = pin.campaigns.length > 1 ? `♥ ${pin.campaigns.length}` : '♥';
         const marker = new maps.Marker({
-          position: new maps.LatLng(campaign.point.lat, campaign.point.lng), map: mapRef.current,
-          icon: { content: '<div style="min-width:26px;height:26px;padding:0 7px;border-radius:13px;background:#ec4899;border:2px solid #fff;color:#fff;font:700 12px/22px system-ui;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.28)">♥</div>', anchor: new maps.Point(20, 13) },
-          title: campaign.title,
+          position: new maps.LatLng(pin.point.lat, pin.point.lng), map: mapRef.current,
+          icon: { content: `<div style="min-width:26px;height:26px;padding:0 7px;border-radius:13px;background:#ec4899;border:2px solid #fff;color:#fff;font:700 12px/22px system-ui;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.28)">${label}</div>`, anchor: new maps.Point(20, 13) },
+          title: pin.campaigns.length > 1 ? `${campaign.location || '지역'} 체험단 ${pin.campaigns.length}건` : campaign.title,
         });
         maps.Event.addListener(marker, 'click', () => onCampaignClick(campaign));
         markersRef.current.push(marker);
         bounds.extend(marker.getPosition());
       });
-      if (locatedCampaigns.length > 0) mapRef.current.fitBounds(bounds, { top: 44, right: 44, bottom: 44, left: 44 });
+      if (userLatLng) {
+        mapRef.current.setCenter(userLatLng);
+        mapRef.current.setZoom(radiusKm === 10 ? 12 : radiusKm === 30 ? 11 : 10);
+      } else if (mapPins.length > 0) {
+        mapRef.current.fitBounds(bounds, { top: 44, right: 44, bottom: 44, left: 44 });
+      }
       setMapError(null);
     } catch (error) {
       setMapError(error instanceof Error ? error.message : '지도를 준비하지 못했습니다.');
     }
-  }, [clientId, locatedCampaigns, onCampaignClick, userPoint]);
+  }, [clientId, mapPins, onCampaignClick, radiusKm, userPoint]);
 
   useEffect(() => {
     void updateMap();
@@ -179,23 +207,34 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
         <div>
           <p className={styles.eyebrow}>NEARBY CAMPAIGNS</p>
           <h2>내 주변 체험단</h2>
-          <p>공개된 지역 정보를 기준으로 한 근사 위치입니다. 상세 주소는 원본 공고에서 확인하세요.</p>
+          <p>{userPoint ? `현재 위치 반경 ${radiusKm}km 안의 공고만 표시합니다.` : '현재 위치를 사용하면 반경 기준의 공고만 표시합니다.'} 상세 주소는 원본 공고에서 확인하세요.</p>
         </div>
         <button type="button" className={styles.locationButton} onClick={requestLocation} disabled={locationState === 'loading'}>
           {locationState === 'loading' ? '위치 확인 중…' : userPoint ? '내 위치 갱신' : '내 위치 사용'}
         </button>
       </div>
       {locationState === 'denied' && <p className={styles.warning}>위치 권한이 허용되지 않아 지역 기준으로 표시합니다. 브라우저 설정에서 권한을 허용할 수 있습니다.</p>}
+      {userPoint && (
+        <div className={styles.nearbyToolbar} aria-label="내 주변 검색 반경">
+          <span>검색 반경</span>
+          {([10, 30, 50] as const).map(radius => (
+            <button key={radius} type="button" className={radiusKm === radius ? styles.radiusActive : ''} onClick={() => setRadiusKm(radius)}>
+              {radius}km
+            </button>
+          ))}
+          <strong>{visibleCampaigns.length}건</strong>
+        </div>
+      )}
       {mapError ? <p className={styles.warning}>{mapError}</p> : <div ref={elementRef} className={styles.map} />}
       <div className={styles.list}>
-        {locatedCampaigns.slice(0, 5).map(campaign => (
+        {visibleCampaigns.slice(0, 5).map(campaign => (
           <button key={campaign.id} type="button" className={styles.item} onClick={() => onCampaignClick(campaign)}>
             <span>{campaign.location || '지역 확인 필요'}</span>
             <strong>{campaign.title}</strong>
             <em>{campaign.distanceKm == null ? '지역 기준' : `약 ${campaign.distanceKm < 1 ? Math.round(campaign.distanceKm * 1000) + 'm' : campaign.distanceKm.toFixed(1) + 'km'}`}</em>
           </button>
         ))}
-        {!locatedCampaigns.length && <p className={styles.empty}>현재 조건의 공고에는 지도에 표시할 지역 정보가 없습니다.</p>}
+        {!visibleCampaigns.length && <p className={styles.empty}>{userPoint ? `반경 ${radiusKm}km 안에 지역이 확인된 공고가 없습니다. 반경을 넓혀 보세요.` : '현재 조건의 공고에는 지도에 표시할 지역 정보가 없습니다.'}</p>}
       </div>
     </section>
   );
