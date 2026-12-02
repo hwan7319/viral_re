@@ -7,6 +7,7 @@ import { fetchCampaignPage, fetchKeywordCrawlStatus } from '@/lib/campaign-clien
 import AdSenseSlot from '@/components/AdSenseSlot';
 import CoupangBanner from '@/components/CoupangBanner';
 import TrustContent from '@/components/TrustContent';
+import NearbyCampaignMap from '@/components/NearbyCampaignMap';
 import { hasAllFilterValues, hasFilterValue, selectedFilterValues, toggleFilterGroup, toggleFilterValue, toggleScopedLocation, selectProvinceLocation } from '@/lib/filter-selection';
 import { REGION_OPTIONS } from '@/lib/region-options';
 
@@ -851,6 +852,7 @@ export default function Home() {
 
   const [isCategoryOpen, setIsCategoryOpen] = useState(false); // 카테고리 상세검색 아코디언 토글
   const [sortBy, setSortBy] = useState('latest');
+  const [isNearbyMapOpen, setIsNearbyMapOpen] = useState(false);
   // 상세 조건은 먼저 임시로 선택하고, 검색을 눌렀을 때만 appliedFilters로 확정한다.
   // 이 분리로 여러 조건을 고르는 중 목록이 계속 다시 조회되는 것을 막는다.
   const [appliedFilters, setAppliedFilters] = useState({
@@ -2986,8 +2988,18 @@ export default function Home() {
             </span>
           </div>
 
-          {/* 정렬 셀렉터 */}
-          <div className="sort-buttons-wrapper" style={{ display: 'flex', gap: '6px' }}>
+          <div className="sort-buttons-wrapper" style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+            <button
+              type="button"
+              onClick={() => setIsNearbyMapOpen(open => !open)}
+              aria-expanded={isNearbyMapOpen}
+              style={{
+                fontSize: '0.85rem', padding: '6px 12px', borderRadius: 'var(--radius-sm)', fontWeight: 700,
+                color: isNearbyMapOpen ? '#ffffff' : 'var(--accent)', backgroundColor: isNearbyMapOpen ? 'var(--accent)' : 'var(--accent-light)',
+              }}
+            >
+              내 주변 지도
+            </button>
             {[
               { key: 'latest', label: '최신등록순' },
               { key: 'endDate', label: '마감임박순' },
@@ -3009,6 +3021,13 @@ export default function Home() {
             ))}
           </div>
         </div>
+
+        {isNearbyMapOpen && (
+          <NearbyCampaignMap
+            campaigns={displayedCampaigns}
+            onCampaignClick={campaign => setSelectedCampaign(campaign)}
+          />
+        )}
 
         {/* 로딩 스켈레톤 상태 */}
         {loading ? (

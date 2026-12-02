@@ -1,0 +1,200 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Campaign } from '@/lib/db';
+import styles from './NearbyCampaignMap.module.css';
+
+declare global {
+  interface Window {
+    naver?: any;
+  }
+}
+
+type Point = { lat: number; lng: number };
+type LocatedCampaign = Campaign & { point: Point; distanceKm: number | undefined };
+
+// The crawled sources normally disclose an administrative area rather than an
+// address. These centroids deliberately power an *approximate* map only; they
+// must never be presented as a store's exact location.
+const REGION_CENTERS: Array<[RegExp, Point]> = [
+  [/서울.*강남|강남구/, { lat: 37.5172, lng: 127.0473 }],
+  [/서울.*서초|서초구/, { lat: 37.4836, lng: 127.0327 }],
+  [/서울.*마포|마포구/, { lat: 37.5663, lng: 126.9019 }],
+  [/서울.*송파|송파구/, { lat: 37.5145, lng: 127.1059 }],
+  [/서울.*종로|종로구/, { lat: 37.5735, lng: 126.9790 }],
+  [/서울.*관악|관악구/, { lat: 37.4784, lng: 126.9516 }],
+  [/서울/, { lat: 37.5665, lng: 126.9780 }],
+  [/경기.*수원|수원/, { lat: 37.2636, lng: 127.0286 }],
+  [/경기.*성남|성남/, { lat: 37.4200, lng: 127.1267 }],
+  [/경기.*용인|용인/, { lat: 37.2411, lng: 127.1776 }],
+  [/경기.*고양|고양/, { lat: 37.6584, lng: 126.8320 }],
+  [/경기/, { lat: 37.4138, lng: 127.5183 }],
+  [/인천/, { lat: 37.4563, lng: 126.7052 }],
+  [/부산/, { lat: 35.1796, lng: 129.0756 }],
+  [/대구/, { lat: 35.8714, lng: 128.6014 }],
+  [/대전/, { lat: 36.3504, lng: 127.3845 }],
+  [/광주/, { lat: 35.1595, lng: 126.8526 }],
+  [/울산/, { lat: 35.5384, lng: 129.3114 }],
+  [/세종/, { lat: 36.4800, lng: 127.2890 }],
+  [/강원/, { lat: 37.8228, lng: 128.1555 }],
+  [/충북|충청북/, { lat: 36.6357, lng: 127.4914 }],
+  [/충남|충청남/, { lat: 36.5184, lng: 126.8000 }],
+  [/전북|전라북/, { lat: 35.7175, lng: 127.1530 }],
+  [/전남|전라남/, { lat: 34.8679, lng: 126.9910 }],
+  [/경북|경상북/, { lat: 36.4919, lng: 128.8889 }],
+  [/경남|경상남/, { lat: 35.4606, lng: 128.2132 }],
+  [/제주/, { lat: 33.4996, lng: 126.5312 }],
+];
+
+const pointForLocation = (location?: string): Point | null => {
+  if (!location || /전국|온라인|배송|택배/.test(location)) return null;
+  return REGION_CENTERS.find(([pattern]) => pattern.test(location))?.[1] || null;
+};
+
+const distanceKm = (from: Point, to: Point) => {
+  const rad = (value: number) => value * Math.PI / 180;
+  const earthRadiusKm = 6371;
+  const dLat = rad(to.lat - from.lat);
+  const dLng = rad(to.lng - from.lng);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(from.lat)) * Math.cos(rad(to.lat)) * Math.sin(dLng / 2) ** 2;
+  return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
+
+let naverScriptPromise: Promise<void> | null = null;
+
+function loadNaverMap(clientId: string) {
+  if (window.naver?.maps) return Promise.resolve();
+  if (naverScriptPromise) return naverScriptPromise;
+  naverScriptPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = `https://oapi.map.naver.com/openapi/v3/maps.js?ncpClientId=${encodeURIComponent(clientId)}`;
+    script.async = true;
+    script.dataset.naverMapSdk = 'true';
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error('네이버 지도 SDK를 불러오지 못했습니다. 등록한 웹 서비스 URL을 확인해 주세요.'));
+    document.head.appendChild(script);
+  });
+  return naverScriptPromise;
+}
+
+interface NearbyCampaignMapProps {
+  campaigns: Campaign[];
+  onCampaignClick: (campaign: Campaign) => void;
+}
+
+export default function NearbyCampaignMap({ campaigns, onCampaignClick }: NearbyCampaignMapProps) {
+  const clientId = process.env.NEXT_PUBLIC_NAVER_MAPS_CLIENT_ID;
+  const elementRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<any>(null);
+  const markersRef = useRef<any[]>([]);
+  const [userPoint, setUserPoint] = useState<Point | null>(null);
+  const [locationState, setLocationState] = useState<'idle' | 'loading' | 'granted' | 'denied'>('idle');
+  const [mapError, setMapError] = useState<string | null>(null);
+
+  const locatedCampaigns = useMemo<LocatedCampaign[]>(() => {
+    const located: LocatedCampaign[] = [];
+    campaigns.forEach(campaign => {
+      const point = pointForLocation(campaign.location);
+      if (point) located.push({ ...campaign, point, distanceKm: userPoint ? distanceKm(userPoint, point) : undefined });
+    });
+    return located
+      .sort((a, b) => (a.distanceKm ?? Number.MAX_SAFE_INTEGER) - (b.distanceKm ?? Number.MAX_SAFE_INTEGER))
+      .slice(0, 80);
+  }, [campaigns, userPoint]);
+
+  const updateMap = useCallback(async () => {
+    if (!clientId || !elementRef.current) return;
+    try {
+      await loadNaverMap(clientId);
+      const maps = window.naver.maps;
+      const center = userPoint || locatedCampaigns[0]?.point || { lat: 37.5665, lng: 126.9780 };
+      if (!mapRef.current) {
+        mapRef.current = new maps.Map(elementRef.current, {
+          center: new maps.LatLng(center.lat, center.lng),
+          zoom: userPoint ? 11 : 8,
+          zoomControl: true,
+          zoomControlOptions: { position: maps.Position.TOP_RIGHT },
+        });
+      }
+      markersRef.current.forEach(marker => marker.setMap(null));
+      markersRef.current = [];
+      if (userPoint) {
+        markersRef.current.push(new maps.Marker({
+          position: new maps.LatLng(userPoint.lat, userPoint.lng), map: mapRef.current,
+          icon: { content: '<div style="width:16px;height:16px;border-radius:50%;background:#4f46e5;border:3px solid #fff;box-shadow:0 1px 8px rgba(0,0,0,.35)"></div>', anchor: new maps.Point(8, 8) },
+          title: '내 현재 위치',
+        }));
+      }
+      const bounds = new maps.LatLngBounds();
+      if (userPoint) bounds.extend(new maps.LatLng(userPoint.lat, userPoint.lng));
+      locatedCampaigns.forEach(campaign => {
+        const marker = new maps.Marker({
+          position: new maps.LatLng(campaign.point.lat, campaign.point.lng), map: mapRef.current,
+          icon: { content: '<div style="min-width:26px;height:26px;padding:0 7px;border-radius:13px;background:#ec4899;border:2px solid #fff;color:#fff;font:700 12px/22px system-ui;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.28)">♥</div>', anchor: new maps.Point(20, 13) },
+          title: campaign.title,
+        });
+        maps.Event.addListener(marker, 'click', () => onCampaignClick(campaign));
+        markersRef.current.push(marker);
+        bounds.extend(marker.getPosition());
+      });
+      if (locatedCampaigns.length > 0) mapRef.current.fitBounds(bounds, { top: 44, right: 44, bottom: 44, left: 44 });
+      setMapError(null);
+    } catch (error) {
+      setMapError(error instanceof Error ? error.message : '지도를 준비하지 못했습니다.');
+    }
+  }, [clientId, locatedCampaigns, onCampaignClick, userPoint]);
+
+  useEffect(() => {
+    void updateMap();
+    return () => {
+      markersRef.current.forEach(marker => marker.setMap(null));
+    };
+  }, [updateMap]);
+
+  const requestLocation = () => {
+    if (!navigator.geolocation) {
+      setLocationState('denied');
+      return;
+    }
+    setLocationState('loading');
+    navigator.geolocation.getCurrentPosition(
+      position => {
+        setUserPoint({ lat: position.coords.latitude, lng: position.coords.longitude });
+        setLocationState('granted');
+      },
+      () => setLocationState('denied'),
+      { enableHighAccuracy: false, timeout: 10_000, maximumAge: 5 * 60_000 },
+    );
+  };
+
+  if (!clientId) {
+    return <section className={styles.notice}>지도를 준비 중입니다. 지도 Client ID 설정 후 다시 시도해 주세요.</section>;
+  }
+
+  return (
+    <section className={styles.shell} aria-label="내 주변 체험단 지도">
+      <div className={styles.header}>
+        <div>
+          <p className={styles.eyebrow}>NEARBY CAMPAIGNS</p>
+          <h2>내 주변 체험단</h2>
+          <p>공개된 지역 정보를 기준으로 한 근사 위치입니다. 상세 주소는 원본 공고에서 확인하세요.</p>
+        </div>
+        <button type="button" className={styles.locationButton} onClick={requestLocation} disabled={locationState === 'loading'}>
+          {locationState === 'loading' ? '위치 확인 중…' : userPoint ? '내 위치 갱신' : '내 위치 사용'}
+        </button>
+      </div>
+      {locationState === 'denied' && <p className={styles.warning}>위치 권한이 허용되지 않아 지역 기준으로 표시합니다. 브라우저 설정에서 권한을 허용할 수 있습니다.</p>}
+      {mapError ? <p className={styles.warning}>{mapError}</p> : <div ref={elementRef} className={styles.map} />}
+      <div className={styles.list}>
+        {locatedCampaigns.slice(0, 5).map(campaign => (
+          <button key={campaign.id} type="button" className={styles.item} onClick={() => onCampaignClick(campaign)}>
+            <span>{campaign.location || '지역 확인 필요'}</span>
+            <strong>{campaign.title}</strong>
+            <em>{campaign.distanceKm == null ? '지역 기준' : `약 ${campaign.distanceKm < 1 ? Math.round(campaign.distanceKm * 1000) + 'm' : campaign.distanceKm.toFixed(1) + 'km'}`}</em>
+          </button>
+        ))}
+        {!locatedCampaigns.length && <p className={styles.empty}>현재 조건의 공고에는 지도에 표시할 지역 정보가 없습니다.</p>}
+      </div>
+    </section>
+  );
+}

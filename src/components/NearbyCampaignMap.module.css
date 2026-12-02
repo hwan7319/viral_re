@@ -1,0 +1,18 @@
+.shell { margin: 0 0 24px; overflow: hidden; border: 1px solid rgba(99, 102, 241, .18); border-radius: 20px; background: var(--bg-secondary, #fff); box-shadow: 0 14px 36px rgba(31, 41, 55, .08); }
+.header { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; padding: 20px 22px 16px; }
+.eyebrow { margin: 0 0 4px; color: #6366f1; font-size: .68rem; font-weight: 800; letter-spacing: .1em; }
+.header h2 { margin: 0; color: var(--text-primary, #111827); font-size: 1.12rem; }
+.header p:not(.eyebrow) { margin: 6px 0 0; color: var(--text-secondary, #6b7280); font-size: .8rem; line-height: 1.5; }
+.locationButton { flex: 0 0 auto; min-height: 38px; padding: 0 13px; border: 1px solid #d9d6fe; border-radius: 10px; background: #f4f3ff; color: #4f46e5; font-size: .8rem; font-weight: 800; }
+.locationButton:disabled { opacity: .65; cursor: wait; }
+.map { min-height: 310px; width: 100%; background: #f1f5f9; }
+.warning { margin: 0; padding: 10px 22px; background: #fff7ed; color: #9a3412; font-size: .8rem; }
+.list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; padding: 12px; background: rgba(248, 250, 252, .8); }
+.item { min-width: 0; padding: 11px; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; text-align: left; }
+.item span, .item strong, .item em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item span { color: #4f46e5; font-size: .7rem; font-weight: 700; }
+.item strong { margin-top: 4px; color: #1f2937; font-size: .8rem; }
+.item em { margin-top: 6px; color: #64748b; font-size: .72rem; font-style: normal; }
+.empty { grid-column: 1 / -1; margin: 8px; color: var(--text-secondary, #6b7280); font-size: .84rem; text-align: center; }
+.notice { margin-bottom: 24px; padding: 16px; border: 1px dashed #c7d2fe; border-radius: 14px; background: #f8f7ff; color: #4f46e5; font-size: .84rem; text-align: center; }
+@media (max-width: 720px) { .header { padding: 16px; } .header h2 { font-size: 1rem; } .locationButton { padding: 0 10px; } .map { min-height: 280px; } .list { grid-template-columns: 1fr; } .item { display: grid; grid-template-columns: 1fr minmax(0, 2fr) auto; align-items: center; gap: 8px; } .item strong, .item em { margin: 0; } }
