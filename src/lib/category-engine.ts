@@ -1,6 +1,6 @@
 import { resolveCampaignCategory, type CategoryEvidence } from './category_classifier';
 
-export const CATEGORY_ENGINE_VERSION = 'shadow-v2';
+export const CATEGORY_ENGINE_VERSION = 'shadow-v3';
 
 const PARENT: Record<string, string> = {
   'food-korean': 'food', 'food-western': 'food', 'food-japanese': 'food', 'food-chinese': 'food', 'food-restaurant': 'food', 'food-cafe': 'food', 'food-pub': 'food', 'food-snack': 'food', 'food-meat': 'food', 'food-omakase': 'food',
@@ -32,7 +32,27 @@ export type CategoryEngineResult = { category: string; parent: string; tags: str
 /** Source-agnostic shadow classifier. It does not change the visible category. */
 export function classifyCampaignShadow(input: { title?: string; description?: string; mission?: string; sourceCategory?: string; legacyCategory?: string; dataSource?: 'list' | 'detail' | 'api' }): CategoryEngineResult {
   const text = `${input.title || ''} ${input.description || ''} ${input.mission || ''}`;
-  const initial = resolveCampaignCategory({ title: input.title, description: `${input.description || ''} ${input.mission || ''}`, rawCategories: input.sourceCategory ? [input.sourceCategory] : [], dataSource: input.dataSource });
+  const detailText = `${input.description || ''} ${input.mission || ''}`;
+  const source = resolveCampaignCategory({ rawCategories: input.sourceCategory ? [input.sourceCategory] : [] });
+  const title = resolveCampaignCategory({ title: input.title });
+  const detail = resolveCampaignCategory({ description: detailText });
+  const hasTitleCategory = title.category !== 'etc';
+  const hasDetailCategory = detail.category !== 'etc';
+  // A concrete source taxonomy is the only standalone high-confidence signal.
+  // Detail pages often include navigation, legal copy, or related campaigns;
+  // do not let those words override an authored campaign title.
+  const initial = source.evidence === 'source-category'
+    ? source
+    : hasTitleCategory
+      ? {
+          ...title,
+          evidence: hasDetailCategory && title.category === detail.category && (input.dataSource === 'detail' || input.dataSource === 'api')
+            ? 'detail-text' as const
+            : 'list-text' as const,
+        }
+      : hasDetailCategory
+        ? { ...detail, evidence: 'list-text' as const }
+        : detail;
   // Older rows can have a proven category but no longer retain enough source
   // text to classify again. Preserve that safe category as low-confidence
   // evidence rather than manufacturing a new `etc` result.
