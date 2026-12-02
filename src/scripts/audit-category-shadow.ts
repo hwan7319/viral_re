@@ -22,6 +22,7 @@ async function main() {
   );
   const bySource: Record<string, { total: number; changed: number; lowConfidence: number; oldEtc: number; newEtc: number }> = {};
   const samples: Array<{ id: string; targetSite: string; old: string; next: string; score: number; reasons: string[] }> = [];
+  const unresolvedByLegacy: Record<string, number> = {};
   for (const row of rows) {
     const next = classifyCampaignShadow({ ...row, legacyCategory: row.category });
     const bucket = bySource[row.targetSite] ||= { total: 0, changed: 0, lowConfidence: 0, oldEtc: 0, newEtc: 0 };
@@ -29,9 +30,16 @@ async function main() {
     if (row.category !== next.category) { bucket.changed++; if (samples.length < 100) samples.push({ id: row.id, targetSite: row.targetSite, old: row.category, next: next.category, score: next.score, reasons: next.reasons }); }
     if (next.score < 0.76) bucket.lowConfidence++;
     if (row.category === 'etc' || row.category === 'general') bucket.oldEtc++;
-    if (next.category === 'etc') bucket.newEtc++;
+    if (next.category === 'etc') {
+      bucket.newEtc++;
+      const key = `${row.targetSite} | ${row.category || '(empty)'}`;
+      unresolvedByLegacy[key] = (unresolvedByLegacy[key] || 0) + 1;
+    }
   }
-  console.log(JSON.stringify({ mode: 'shadow', scope: shadowedOnly ? 'shadowed' : 'active', examined: rows.length, bySource, samples }, null, 2));
+  const unresolved = Object.entries(unresolvedByLegacy)
+    .map(([key, count]) => ({ key, count }))
+    .sort((a, b) => b.count - a.count);
+  console.log(JSON.stringify({ mode: 'shadow', scope: shadowedOnly ? 'shadowed' : 'active', examined: rows.length, bySource, unresolved, samples }, null, 2));
 }
 
 main().catch(error => { console.error(error); process.exit(1); });
