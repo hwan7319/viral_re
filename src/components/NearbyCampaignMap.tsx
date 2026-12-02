@@ -67,7 +67,9 @@ function loadNaverMap(clientId: string) {
   if (naverScriptPromise) return naverScriptPromise;
   naverScriptPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = `https://oapi.map.naver.com/openapi/v3/maps.js?ncpClientId=${encodeURIComponent(clientId)}`;
+    // Maps' current unified NCP console authenticates Web Dynamic Map with
+    // ncpKeyId. ncpClientId is only accepted by the legacy endpoint.
+    script.src = `https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${encodeURIComponent(clientId)}`;
     script.async = true;
     script.dataset.naverMapSdk = 'true';
     script.onload = () => resolve();
