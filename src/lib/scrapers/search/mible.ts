@@ -7,10 +7,22 @@ import { HEADERS, detectCategory, detectPlatform } from '../../scraper-utils';
 
 const ORIGIN = 'https://www.mrblog.net';
 
+/**
+ * 미블의 검색/XHR 엔드포인트는 로그인된 Laravel 세션을 요구한다.
+ * 세션 없이 로그인 HTML을 빈 캠페인 목록으로 오인하면 수집 상태가
+ * 정상(EMPTY)으로 기록되어 장애를 발견할 수 없으므로 명시적으로 실패시킨다.
+ */
+export function requireMibleSession(session = getMibleSessionCookie()): string {
+  if (!session.trim()) {
+    throw new Error('Mible requires an approved crawler session (MIBLE_SESSION_COOKIE or MIBLE_LARAVEL_SESSION)');
+  }
+  return session;
+}
+
 export async function scrape(keyword: string): Promise<Campaign[]> {
   const now = new Date();
   const collected = new Map<string, Campaign>();
-  const session = getMibleSessionCookie();
+  const session = requireMibleSession();
 
   const parseCards = (html: string) => {
     const $ = cheerio.load(html);
@@ -45,6 +57,10 @@ export async function scrape(keyword: string): Promise<Campaign[]> {
   try {
     const searchUrl = keyword ? `${ORIGIN}/campaigns/search?query=${encodeURIComponent(keyword)}` : ORIGIN;
     const initial = await axios.get(searchUrl, { headers: { ...HEADERS, Cookie: `laravel_session=${session}` }, timeout: 6000 });
+    const finalUrl = (initial.request as { res?: { responseUrl?: string } } | undefined)?.res?.responseUrl || '';
+    if (finalUrl.includes('/login')) {
+      throw new Error('Mible crawler session was rejected and redirected to login');
+    }
     parseCards(initial.data);
     if (keyword) {
       const setCookies: string[] = initial.headers['set-cookie'] || [];
@@ -63,7 +79,9 @@ export async function scrape(keyword: string): Promise<Campaign[]> {
       }
     }
   } catch (error) {
-    console.warn('[Parallel-Crawl] 미블 (Mible) failed:', error instanceof Error ? error.message : error);
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn('[Parallel-Crawl] 미블 (Mible) failed:', message);
+    throw new Error(`Mible source unavailable: ${message}`);
   }
   return [...collected.values()];
 }

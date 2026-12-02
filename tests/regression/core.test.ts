@@ -40,6 +40,7 @@ test('regression suite', async t => {
   const { parseReviewUsDeadline, parseReviewUsDetail } = await import('../../src/lib/scrapers/search/reviewus');
   const { cheheominDate, detectCheheominPlatform } = await import('../../src/lib/scrapers/search/cheheomin');
   const { selectRingbleDeadlineEnrichment } = await import('../../src/lib/scrapers/search/ringble_categories');
+  const { requireMibleSession } = await import('../../src/lib/scrapers/search/mible');
   const { cancelFilterCrawl, filterCrawlKey, getKeywordCrawlStatus, hasDetailedFilters, planFilterCrawl, reserveFilterCrawl, reserveKeywordCrawl } = await import('../../src/lib/crawl-jobs');
   const { isCampaignKeywordMatch, KEYWORD_SEARCH_SITES, MAINTAINED_CRAWLER_SITES } = await import('../../src/lib/crawler-parallel');
   const fixture = (id: string, changes: Partial<Campaign> = {}): Campaign => ({ id, title: `캠페인 ${id}`, description: '식사권', platform: 'blog', category: 'food', location: '서울 중구', targetSite: '레뷰', campaignUrl: `https://www.revu.net/campaign/${id}`, imageUrl: '', applyCount: 1, limitCount: 5, endDate: '2099-12-31', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', ...changes });
@@ -139,6 +140,10 @@ test('regression suite', async t => {
     assert.equal(isCampaignKeywordMatch(fixture('generic', { title: '일반 공고', description: '혜택 안내' }), '겨울코트'), false);
     assert.equal(MAINTAINED_CRAWLER_SITES.includes('링블'), true);
     assert.equal(KEYWORD_SEARCH_SITES.includes('링블'), false);
+  });
+  await t.test('Mible never reports an unauthenticated crawler as an empty source', () => {
+    assert.throws(() => requireMibleSession(''), /approved crawler session/);
+    assert.equal(requireMibleSession('approved-session'), 'approved-session');
   });
   await t.test('legacy general categories stay visible under the 기타 filter until normalisation finishes', async () => {
     await db.insertOrUpdateCampaigns([fixture('legacy-general', { title: '분류 근거 없음', description: '', category: 'general' })]);
