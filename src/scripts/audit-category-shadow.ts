@@ -1,5 +1,4 @@
 import { loadEnvConfig } from '@next/env';
-import { getDB } from '../lib/db';
 import { koreanDate } from '../lib/campaign-values';
 import { classifyCampaignShadow } from '../lib/category-engine';
 
@@ -13,6 +12,9 @@ type Row = {
 };
 
 async function main() {
+  // db.ts resolves DATA_DIR at module evaluation time, so it must be imported
+  // after the standalone environment bootstrap above.
+  const { getDB } = await import('../lib/db');
   const db = await getDB();
   const shadowedOnly = process.argv.includes('--shadowed');
   const rows = await db.all<Row[]>(
