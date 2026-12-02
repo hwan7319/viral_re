@@ -17,6 +17,15 @@ const SAFE_LEGACY_CATEGORIES = new Set([
   ...Object.keys(PARENT),
   'food', 'beauty', 'travel', 'life', 'service-fortune', 'food-foreign',
 ]);
+// Compatibility keys still exist in older campaign rows and the filter map.
+// They are exact aliases, not text-based guesses.
+const LEGACY_CATEGORY_ALIASES: Record<string, string> = {
+  'beauty-cosmetic': 'beauty-cosmetics',
+  'beauty-hair': 'beauty-salon',
+  'beauty-skin': 'beauty-spa',
+  'travel-leisure': 'travel',
+  'travel-stay': 'accommodation',
+};
 
 export type CategoryEngineResult = { category: string; parent: string; tags: string[]; score: number; reasons: string[]; version: string };
 
@@ -27,8 +36,9 @@ export function classifyCampaignShadow(input: { title?: string; description?: st
   // Older rows can have a proven category but no longer retain enough source
   // text to classify again. Preserve that safe category as low-confidence
   // evidence rather than manufacturing a new `etc` result.
-  const resolved = initial.evidence === 'unclassified' && input.legacyCategory && SAFE_LEGACY_CATEGORIES.has(input.legacyCategory)
-    ? { ...initial, category: input.legacyCategory, evidence: 'legacy' as const }
+  const legacyCategory = input.legacyCategory ? (LEGACY_CATEGORY_ALIASES[input.legacyCategory] || input.legacyCategory) : '';
+  const resolved = initial.evidence === 'unclassified' && SAFE_LEGACY_CATEGORIES.has(legacyCategory)
+    ? { ...initial, category: legacyCategory, evidence: 'legacy' as const }
     : initial;
   const tags = [...new Set(TAG_RULES.filter(([rule]) => rule.test(text)).map(([, tag]) => tag))];
   const parent = PARENT[resolved.category] || resolved.category;

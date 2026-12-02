@@ -57,6 +57,9 @@ test('regression suite', async t => {
     assert.deepEqual(classifyCampaignShadow({ title: '브랜드명 체험', legacyCategory: 'food' }), {
       category: 'food', parent: 'food', tags: [], score: 0.2, reasons: ['legacy'], version: 'shadow-v2',
     });
+    assert.deepEqual(classifyCampaignShadow({ title: '브랜드명 체험', legacyCategory: 'beauty-hair' }), {
+      category: 'beauty-salon', parent: 'beauty', tags: [], score: 0.2, reasons: ['legacy'], version: 'shadow-v2',
+    });
   });
   const rows = Array.from({ length: 350 }, (_, i) => fixture(`campaign-${String(i).padStart(3, '0')}`));
   rows.push(fixture('expired', { endDate: '2020-01-01' }), fixture('unknown-current', { endDate: '', updatedAt: new Date().toISOString() }), fixture('unknown-stale', { endDate: '', updatedAt: '2020-01-01T00:00:00Z' }), fixture('busan', { location: '부산 중구' }), fixture('negative', { description: '치킨 제외' }), fixture('no-limit', { limitCount: 0, applyCount: 1000 }), fixture('percent', { title: '할인 50%' }));
