@@ -9,11 +9,17 @@ type Row = {
 
 async function main() {
   const db = await getDB();
-  const rows = await db.all<Row[]>(`
-    SELECT id, targetSite, title, description, mission, sourceCategory, dataSource, category
-    FROM campaigns
-    WHERE endDate >= ? OR (endDate = '' AND updatedAt >= datetime('now', '-48 hours'))
-  `, [koreanDate()]);
+  const shadowedOnly = process.argv.includes('--shadowed');
+  const rows = await db.all<Row[]>(
+    shadowedOnly
+      ? `SELECT id, targetSite, title, description, mission, sourceCategory, dataSource, category
+           FROM campaigns
+           WHERE categoryEngineVersion = ?`
+      : `SELECT id, targetSite, title, description, mission, sourceCategory, dataSource, category
+           FROM campaigns
+           WHERE endDate >= ? OR (endDate = '' AND updatedAt >= datetime('now', '-48 hours'))`,
+    shadowedOnly ? ['shadow-v1'] : [koreanDate()],
+  );
   const bySource: Record<string, { total: number; changed: number; lowConfidence: number; oldEtc: number; newEtc: number }> = {};
   const samples: Array<{ id: string; targetSite: string; old: string; next: string; score: number; reasons: string[] }> = [];
   for (const row of rows) {
@@ -25,7 +31,7 @@ async function main() {
     if (row.category === 'etc' || row.category === 'general') bucket.oldEtc++;
     if (next.category === 'etc') bucket.newEtc++;
   }
-  console.log(JSON.stringify({ mode: 'shadow', examined: rows.length, bySource, samples }, null, 2));
+  console.log(JSON.stringify({ mode: 'shadow', scope: shadowedOnly ? 'shadowed' : 'active', examined: rows.length, bySource, samples }, null, 2));
 }
 
 main().catch(error => { console.error(error); process.exit(1); });
