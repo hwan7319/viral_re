@@ -647,7 +647,7 @@ async function writeCampaigns(campaigns: Campaign[]): Promise<{ inserted: number
     
     for (const input of campaigns) {
       const c = normalizeCampaignCategory(input);
-      const shadow = classifyCampaignShadow(c);
+      const shadow = classifyCampaignShadow({ ...c, legacyCategory: c.category });
       if (isDummyCampaignItem(c)) continue;
       const idx = globalRef.memoryCampaigns.findIndex((x: Campaign) => x.id === c.id);
       if (idx > -1) {
@@ -725,7 +725,7 @@ async function writeCampaigns(campaigns: Campaign[]): Promise<{ inserted: number
   try {
     for (const input of campaigns) {
       const c = normalizeCampaignCategory(input);
-      const shadow = classifyCampaignShadow(c);
+      const shadow = classifyCampaignShadow({ ...c, legacyCategory: c.category });
       if (isDummyCampaignItem(c)) continue;
       const existing = await db.get('SELECT id, title, description, imageUrl, searchKeywords, endDate, dataSource, location, limitCount, applyCount, category, sourceCategory, categoryEvidence, categoryConfidence, categoryRuleVersion FROM campaigns WHERE id = ?', [c.id]);
 

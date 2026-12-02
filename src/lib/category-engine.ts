@@ -1,6 +1,6 @@
 import { resolveCampaignCategory, type CategoryEvidence } from './category_classifier';
 
-export const CATEGORY_ENGINE_VERSION = 'shadow-v1';
+export const CATEGORY_ENGINE_VERSION = 'shadow-v2';
 
 const PARENT: Record<string, string> = {
   'food-korean': 'food', 'food-western': 'food', 'food-japanese': 'food', 'food-chinese': 'food', 'food-restaurant': 'food', 'food-cafe': 'food', 'food-pub': 'food', 'food-snack': 'food', 'food-meat': 'food', 'food-omakase': 'food',
@@ -13,13 +13,23 @@ const TAG_RULES: Array<[RegExp, string]> = [
   [/(?:릴스|인스타)/, '인스타그램'], [/(?:유튜브|쇼츠)/, '유튜브'], [/(?:쿠팡|구매평)/, '구매평'],
 ];
 const SCORE: Record<CategoryEvidence, number> = { 'source-category': 0.98, 'detail-text': 0.9, 'list-text': 0.76, title: 0.62, unclassified: 0, legacy: 0.2 };
+const SAFE_LEGACY_CATEGORIES = new Set([
+  ...Object.keys(PARENT),
+  'food', 'beauty', 'travel', 'life', 'service-fortune', 'food-foreign',
+]);
 
 export type CategoryEngineResult = { category: string; parent: string; tags: string[]; score: number; reasons: string[]; version: string };
 
 /** Source-agnostic shadow classifier. It does not change the visible category. */
-export function classifyCampaignShadow(input: { title?: string; description?: string; mission?: string; sourceCategory?: string; dataSource?: 'list' | 'detail' | 'api' }): CategoryEngineResult {
+export function classifyCampaignShadow(input: { title?: string; description?: string; mission?: string; sourceCategory?: string; legacyCategory?: string; dataSource?: 'list' | 'detail' | 'api' }): CategoryEngineResult {
   const text = `${input.title || ''} ${input.description || ''} ${input.mission || ''}`;
-  const resolved = resolveCampaignCategory({ title: input.title, description: `${input.description || ''} ${input.mission || ''}`, rawCategories: input.sourceCategory ? [input.sourceCategory] : [], dataSource: input.dataSource });
+  const initial = resolveCampaignCategory({ title: input.title, description: `${input.description || ''} ${input.mission || ''}`, rawCategories: input.sourceCategory ? [input.sourceCategory] : [], dataSource: input.dataSource });
+  // Older rows can have a proven category but no longer retain enough source
+  // text to classify again. Preserve that safe category as low-confidence
+  // evidence rather than manufacturing a new `etc` result.
+  const resolved = initial.evidence === 'unclassified' && input.legacyCategory && SAFE_LEGACY_CATEGORIES.has(input.legacyCategory)
+    ? { ...initial, category: input.legacyCategory, evidence: 'legacy' as const }
+    : initial;
   const tags = [...new Set(TAG_RULES.filter(([rule]) => rule.test(text)).map(([, tag]) => tag))];
   const parent = PARENT[resolved.category] || resolved.category;
   return { category: resolved.category, parent, tags, score: SCORE[resolved.evidence], reasons: [resolved.evidence, ...(input.sourceCategory ? ['source-category-present'] : [])], version: CATEGORY_ENGINE_VERSION };

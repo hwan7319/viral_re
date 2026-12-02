@@ -50,7 +50,12 @@ test('regression suite', async t => {
   });
   await t.test('shadow category engine keeps a primary category separate from tags', () => {
     assert.deepEqual(classifyCampaignShadow({ title: '반려견 동반 젤라또 카페', description: '방문 체험', mission: '인스타 릴스 작성' }), {
-      category: 'food-cafe', parent: 'food', tags: ['방문', '반려동물', '인스타그램'], score: 0.76, reasons: ['list-text'], version: 'shadow-v1',
+      category: 'food-cafe', parent: 'food', tags: ['방문', '반려동물', '인스타그램'], score: 0.76, reasons: ['list-text'], version: 'shadow-v2',
+    });
+  });
+  await t.test('shadow category engine retains a safe legacy category when source evidence is absent', () => {
+    assert.deepEqual(classifyCampaignShadow({ title: '브랜드명 체험', legacyCategory: 'food' }), {
+      category: 'food', parent: 'food', tags: [], score: 0.2, reasons: ['legacy'], version: 'shadow-v2',
     });
   });
   const rows = Array.from({ length: 350 }, (_, i) => fixture(`campaign-${String(i).padStart(3, '0')}`));
