@@ -54,6 +54,13 @@ const pointForLocation = (location?: string): Point | null => {
   return REGION_CENTERS.find(([pattern]) => pattern.test(location))?.[1] || null;
 };
 
+const pointForCampaign = (campaign: Campaign): Point | null => {
+  if (Number.isFinite(campaign.latitude) && Number.isFinite(campaign.longitude)) {
+    return { lat: Number(campaign.latitude), lng: Number(campaign.longitude) };
+  }
+  return pointForLocation(campaign.location);
+};
+
 const distanceKm = (from: Point, to: Point) => {
   const rad = (value: number) => value * Math.PI / 180;
   const earthRadiusKm = 6371;
@@ -108,7 +115,7 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
   const locatedCampaigns = useMemo<LocatedCampaign[]>(() => {
     const located: LocatedCampaign[] = [];
     campaigns.forEach(campaign => {
-      const point = pointForLocation(campaign.location);
+      const point = pointForCampaign(campaign);
       if (point) located.push({ ...campaign, point, distanceKm: searchPoint ? distanceKm(searchPoint, point) : undefined });
     });
     return located

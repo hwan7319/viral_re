@@ -25,6 +25,7 @@
     ,"audit:categories:shadow": "tsx src/scripts/audit-category-shadow.ts"
     ,"audit:sources:keyword": "tsx src/scripts/audit-keyword-source-matches.ts"
     ,"audit:sources:coverage": "tsx src/scripts/audit-keyword-source-coverage.ts"
+    ,"backfill:geocodes": "tsx src/scripts/backfill-geocodes.ts"
   },
   "dependencies": {
     "axios": "^1.21.1",

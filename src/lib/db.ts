@@ -1,6 +1,7 @@
 import { koreanDate } from './campaign-values';
 import { resolveCampaignCategory } from './category_classifier';
 import { classifyCampaignShadow } from './category-engine';
+import type { Coordinates } from './geocoding';
 export const CATEGORY_GROUP_MAP: Record<string, string[]> = {
   'food': ['food', 'food-korean', 'food-western', 'food-japanese', 'food-chinese', 'food-restaurant', 'food-cafe', 'food-pub', 'food-snack', 'food-meat', 'food-omakase', 'food-foreign', '맛집'],
   'food-korean': ['food-korean'],
@@ -146,6 +147,11 @@ export interface Campaign {
   platform: 'blog' | 'clip' | 'blog+clip' | 'blog+instagram' | 'instagram' | 'youtube' | 'coupang' | 'etc' | string; // 플랫폼 구분
   category: string; // 카테고리 (세분화 맵핑 대응을 위해 string으로 완화)
   location?: string;   // 지역 (예: 서울 강남구, 경기 수원시 등)
+  latitude?: number;   // 공개 상세 주소에서 검증한 WGS84 위도
+  longitude?: number;  // 공개 상세 주소에서 검증한 WGS84 경도
+  geocodedAddress?: string;
+  geocodedAt?: string;
+  geocodeStatus?: 'verified' | 'no-address' | 'not-found' | 'failed';
   campaignUrl: string; // 원본 상세 페이지 URL
   imageUrl: string;    // 이미지 URL
   targetSite: string;  // 출처 사이트 (예: 레뷰, 디너의여왕)
@@ -234,6 +240,11 @@ async function initializeDB(): Promise<Database> {
       platform TEXT NOT NULL,
       category TEXT NOT NULL,
       location TEXT,
+      latitude REAL,
+      longitude REAL,
+      geocodedAddress TEXT,
+      geocodedAt TEXT,
+      geocodeStatus TEXT,
       campaignUrl TEXT NOT NULL,
       imageUrl TEXT NOT NULL,
       targetSite TEXT NOT NULL,
@@ -349,9 +360,16 @@ async function initializeDB(): Promise<Database> {
     'ALTER TABLE campaigns ADD COLUMN categoryScore REAL',
     'ALTER TABLE campaigns ADD COLUMN categoryReasons TEXT',
     'ALTER TABLE campaigns ADD COLUMN categoryEngineVersion TEXT',
+    'ALTER TABLE campaigns ADD COLUMN latitude REAL',
+    'ALTER TABLE campaigns ADD COLUMN longitude REAL',
+    'ALTER TABLE campaigns ADD COLUMN geocodedAddress TEXT',
+    'ALTER TABLE campaigns ADD COLUMN geocodedAt TEXT',
+    'ALTER TABLE campaigns ADD COLUMN geocodeStatus TEXT',
   ]) {
     try { await dbInstance.exec(statement); } catch (e) {}
   }
+
+  await dbInstance.exec('CREATE INDEX IF NOT EXISTS idx_campaigns_coordinates ON campaigns (latitude, longitude)');
 
   // Empty databases may be seeded; original deadlines must never be extended.
   try {
@@ -1200,6 +1218,46 @@ export async function getCampaignById(id: string): Promise<Campaign | undefined>
     return globalRef.memoryCampaigns.find((c: Campaign) => c.id === id);
   }
   return (await getDB()).get<Campaign>('SELECT * FROM campaigns WHERE id = ?', [id]);
+}
+
+/** Active public campaigns that have not yet received a verified address coordinate. */
+export async function getCampaignsWithoutCoordinates(limit = 100): Promise<Campaign[]> {
+  const boundedLimit = Math.max(1, Math.min(500, Math.floor(limit)));
+  if (process.env.VERCEL || process.env.NOW_BUILDER) {
+    await queryCampaigns({});
+    return globalRef.memoryCampaigns.filter((campaign: Campaign) => !Number.isFinite(campaign.latitude) || !Number.isFinite(campaign.longitude)).slice(0, boundedLimit);
+  }
+  return (await getDB()).all<Campaign[]>(
+    `SELECT * FROM campaigns
+     WHERE (latitude IS NULL OR longitude IS NULL) AND geocodeStatus IS NULL
+     ORDER BY updatedAt DESC LIMIT ?`,
+    [boundedLimit],
+  );
+}
+
+/** Metadata enrichment must not modify updatedAt: that timestamp is crawler evidence. */
+export async function saveCampaignCoordinates(id: string, coordinates: Coordinates): Promise<void> {
+  if (process.env.VERCEL || process.env.NOW_BUILDER) {
+    await queryCampaigns({});
+    const campaign = globalRef.memoryCampaigns.find((value: Campaign) => value.id === id);
+    if (campaign) Object.assign(campaign, coordinates, { geocodedAt: new Date().toISOString(), geocodeStatus: 'verified' });
+    return;
+  }
+  await serializeWrite(async () => {
+    const db = await getDB();
+    await db.run(
+      `UPDATE campaigns SET latitude = ?, longitude = ?, geocodedAddress = ?, geocodedAt = ?, geocodeStatus = 'verified' WHERE id = ?`,
+      [coordinates.latitude, coordinates.longitude, coordinates.address, new Date().toISOString(), id],
+    );
+  });
+}
+
+export async function recordCampaignGeocodeStatus(id: string, status: 'no-address' | 'not-found' | 'failed'): Promise<void> {
+  if (process.env.VERCEL || process.env.NOW_BUILDER) return;
+  await serializeWrite(async () => {
+    const db = await getDB();
+    await db.run('UPDATE campaigns SET geocodeStatus = ? WHERE id = ?', [status, id]);
+  });
 }
 
 let dbReady: Promise<Database> | undefined;

@@ -26,6 +26,7 @@ test('regression suite', async t => {
   const { detectCategory } = await import('../../src/lib/crawler-core');
   const { buildCompositeKeywordHints, calculateRecommendationScore, isDirectKeywordMatch, isPrecisionRelatedKeyword, normalizeKeywordQuery } = await import('../../src/lib/keyword-engine');
   const { inferCampaignLocation, parseCountText } = await import('../../src/lib/scraper-utils');
+  const { extractPublicAddress } = await import('../../src/lib/geocoding');
   const { assessSourceQuality } = await import('../../src/lib/source-quality');
   const { classifyCampaignShadow } = await import('../../src/lib/category-engine');
   const { ensureFilterValue, hasAllFilterValues, toggleFilterGroup, toggleFilterValue, toggleScopedLocation, selectProvinceLocation } = await import('../../src/lib/filter-selection');
@@ -496,6 +497,8 @@ test('regression suite', async t => {
     assert.equal(classifyCampaignCategory('프리미엄 EMS 다이어트 체험', '체성분 분석'), 'beauty-body');
     assert.equal(inferCampaignLocation('NEW [서울/서초] 헤어 체험', '', 'blog'), '서울 서초');
     assert.equal(inferCampaignLocation('[블로그/쿠팡] 주방용품', '', 'coupang'), '재택');
+    assert.equal(extractPublicAddress('📍 방문 주소: 서울특별시 강남구 테헤란로 123 2층'), '서울특별시 강남구 테헤란로 123 2층');
+    assert.equal(extractPublicAddress('방문 지역: 서울 강남구'), undefined);
     assert.equal(classifyCampaignCategory('부유방 림프순환 관리', '50분 관리 체험'), 'beauty-body');
     assert.equal(classifyCampaignCategory('어린이 스마트학습 영자신문', '3개월 이용권'), 'book');
     assert.equal(classifyCampaignCategory('라운데이 데일리 타올', '키친타월처럼 뜯고 행주처럼 사용'), 'life-goods');

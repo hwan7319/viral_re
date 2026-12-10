@@ -13,6 +13,7 @@ Keep secrets outside Git, in a mode-0600 environment file linked as `.env.produc
 - `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` (similarly `NAVER_OAUTH_*`, `KAKAO_OAUTH_*`): server-side OAuth app credentials. Register `${APP_ORIGIN}/api/auth/callback/<provider>` at each provider. Missing provider credentials return an unavailable message; there is no mock-login fallback. Instagram is currently unavailable.
 - `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`: blog search API credentials, separate from Naver OAuth.
 - `NAVER_SEARCHAD_CUSTOMER_ID`, `NAVER_SEARCHAD_API_KEY`, `NAVER_SEARCHAD_SECRET_KEY`: keyword search-volume credentials.
+- `NAVER_MAPS_CLIENT_SECRET`: server-only NAVER Maps Geocoding secret. The companion Client ID may reuse `NEXT_PUBLIC_NAVER_MAPS_CLIENT_ID`; never expose this secret through a `NEXT_PUBLIC_` variable. Run `GEOCODE_LIMIT=100 npm run backfill:geocodes` only after it is configured.
 - `SYNC_TARGET_URL`: optional explicit sync destination. Without this value there is no EC2-to-Vercel push. If enabled, the destination must share the configured sync key. Pushes use authenticated batches of at most 500.
 - `WRITE_CAMPAIGN_SNAPSHOT=true`: opt-in atomic snapshot export after successful campaign writes (only when more than 1,000 rows exist). Default off; use database backups for persistence.
 
