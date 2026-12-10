@@ -18,5 +18,9 @@
 .item strong { margin-top: 4px; color: #1f2937; font-size: .8rem; }
 .item em { margin-top: 6px; color: #64748b; font-size: .72rem; font-style: normal; }
 .empty { grid-column: 1 / -1; margin: 8px; color: var(--text-secondary, #6b7280); font-size: .84rem; text-align: center; }
+.pagination { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 12px; border-top: 1px solid #e5e7eb; background: #fff; color: #64748b; font-size: .78rem; }
+.pagination button { min-width: 52px; min-height: 32px; padding: 0 10px; border: 1px solid #d9d6fe; border-radius: 9px; background: #f8f7ff; color: #4f46e5; font-size: .76rem; font-weight: 800; }
+.pagination button:disabled { border-color: #e5e7eb; background: #f8fafc; color: #cbd5e1; cursor: not-allowed; }
+.pagination strong { color: #4f46e5; }
 .notice { margin-bottom: 24px; padding: 16px; border: 1px dashed #c7d2fe; border-radius: 14px; background: #f8f7ff; color: #4f46e5; font-size: .84rem; text-align: center; }
 @media (max-width: 720px) { .header { padding: 16px; } .header h2 { font-size: 1rem; } .locationButton { padding: 0 10px; } .nearbyToolbar { padding: 0 16px 12px; } .map { min-height: 280px; } .list { grid-template-columns: 1fr; } .item { display: grid; grid-template-columns: 1fr minmax(0, 2fr) auto; align-items: center; gap: 8px; } .item strong, .item em { margin: 0; } }

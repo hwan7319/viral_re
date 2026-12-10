@@ -14,6 +14,8 @@ type Point = { lat: number; lng: number };
 type LocatedCampaign = Campaign & { point: Point; distanceKm: number | undefined };
 type MapPin = { point: Point; campaigns: LocatedCampaign[] };
 
+const NEARBY_PAGE_SIZE = 6;
+
 // The crawled sources normally disclose an administrative area rather than an
 // address. These centroids deliberately power an *approximate* map only; they
 // must never be presented as a store's exact location.
@@ -94,6 +96,7 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
   const [locationState, setLocationState] = useState<'idle' | 'loading' | 'granted' | 'denied'>('idle');
   const [mapError, setMapError] = useState<string | null>(null);
   const [radiusKm, setRadiusKm] = useState<10 | 30 | 50>(30);
+  const [currentPage, setCurrentPage] = useState(1);
 
   const locatedCampaigns = useMemo<LocatedCampaign[]>(() => {
     const located: LocatedCampaign[] = [];
@@ -123,6 +126,18 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
     });
     return [...grouped.values()];
   }, [visibleCampaigns]);
+
+  const totalPages = Math.max(1, Math.ceil(visibleCampaigns.length / NEARBY_PAGE_SIZE));
+  const paginatedCampaigns = useMemo(() => {
+    const start = (currentPage - 1) * NEARBY_PAGE_SIZE;
+    return visibleCampaigns.slice(start, start + NEARBY_PAGE_SIZE);
+  }, [currentPage, visibleCampaigns]);
+
+  useEffect(() => {
+    // A changing result count must never leave the list on a page that no
+    // longer exists. Explicit searches and radius changes reset to page one.
+    setCurrentPage(page => Math.min(page, totalPages));
+  }, [totalPages]);
 
   const focusMapOnUser = useCallback((point: Point) => {
     if (!mapRef.current || !window.naver?.maps) return;
@@ -205,6 +220,7 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
         const point = { lat: position.coords.latitude, lng: position.coords.longitude };
         setUserPoint(point);
         setLocationState('granted');
+        setCurrentPage(1);
         // Apply the viewport immediately as well as through the React update.
         // This covers an unchanged GPS coordinate on a later "갱신" click.
         focusMapOnUser(point);
@@ -227,7 +243,7 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
           <p>{userPoint ? `현재 위치 반경 ${radiusKm}km 안의 공고만 표시합니다.` : '현재 위치를 사용하면 반경 기준의 공고만 표시합니다.'} 상세 주소는 원본 공고에서 확인하세요.</p>
         </div>
         <button type="button" className={styles.locationButton} onClick={requestLocation} disabled={locationState === 'loading'}>
-          {locationState === 'loading' ? '위치 확인 중…' : userPoint ? '내 위치 갱신' : '내 위치 사용'}
+          {locationState === 'loading' ? '위치 확인 중…' : userPoint ? '현재 위치에서 재검색' : '내 위치 사용'}
         </button>
       </div>
       {locationState === 'denied' && <p className={styles.warning}>위치 권한이 허용되지 않아 지역 기준으로 표시합니다. 브라우저 설정에서 권한을 허용할 수 있습니다.</p>}
@@ -235,7 +251,7 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
         <div className={styles.nearbyToolbar} aria-label="내 주변 검색 반경">
           <span>검색 반경</span>
           {([10, 30, 50] as const).map(radius => (
-            <button key={radius} type="button" className={radiusKm === radius ? styles.radiusActive : ''} onClick={() => setRadiusKm(radius)}>
+            <button key={radius} type="button" className={radiusKm === radius ? styles.radiusActive : ''} onClick={() => { setRadiusKm(radius); setCurrentPage(1); }}>
               {radius}km
             </button>
           ))}
@@ -244,7 +260,7 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
       )}
       {mapError ? <p className={styles.warning}>{mapError}</p> : <div ref={elementRef} className={styles.map} />}
       <div className={styles.list}>
-        {visibleCampaigns.slice(0, 5).map(campaign => (
+        {paginatedCampaigns.map(campaign => (
           <button key={campaign.id} type="button" className={styles.item} onClick={() => onCampaignClick(campaign)}>
             <span>{campaign.location || '지역 확인 필요'}</span>
             <strong>{campaign.title}</strong>
@@ -253,6 +269,13 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
         ))}
         {!visibleCampaigns.length && <p className={styles.empty}>{userPoint ? `반경 ${radiusKm}km 안에 지역이 확인된 공고가 없습니다. 반경을 넓혀 보세요.` : '현재 조건의 공고에는 지도에 표시할 지역 정보가 없습니다.'}</p>}
       </div>
+      {visibleCampaigns.length > NEARBY_PAGE_SIZE && (
+        <nav className={styles.pagination} aria-label="내 주변 체험단 페이지">
+          <button type="button" onClick={() => setCurrentPage(page => Math.max(1, page - 1))} disabled={currentPage === 1}>이전</button>
+          <span><strong>{currentPage}</strong> / {totalPages} 페이지 · {visibleCampaigns.length}건</span>
+          <button type="button" onClick={() => setCurrentPage(page => Math.min(totalPages, page + 1))} disabled={currentPage === totalPages}>다음</button>
+        </nav>
+      )}
     </section>
   );
 }
