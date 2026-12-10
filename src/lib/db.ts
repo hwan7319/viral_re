@@ -1222,16 +1222,25 @@ export async function getCampaignById(id: string): Promise<Campaign | undefined>
   return (await getDB()).get<Campaign>('SELECT * FROM campaigns WHERE id = ?', [id]);
 }
 
-/** Active public campaigns that have not yet received a verified address coordinate. */
+/**
+ * Geocoding is intentionally restricted to rows that contain an address hint.
+ * The archive can be very large; walking every region-only record would delay
+ * useful exact pins without improving map accuracy.
+ */
 export async function getCampaignsWithoutCoordinates(limit = 100): Promise<Campaign[]> {
   const boundedLimit = Math.max(1, Math.min(500, Math.floor(limit)));
   if (process.env.VERCEL || process.env.NOW_BUILDER) {
     await queryCampaigns({});
-    return globalRef.memoryCampaigns.filter((campaign: Campaign) => !Number.isFinite(campaign.latitude) || !Number.isFinite(campaign.longitude)).slice(0, boundedLimit);
+    return globalRef.memoryCampaigns.filter((campaign: Campaign) =>
+      (!Number.isFinite(campaign.latitude) || !Number.isFinite(campaign.longitude))
+      && !campaign.geocodeStatus
+      && /주소|(?:로|길)\s*\d/.test(`${campaign.mission || ''} ${campaign.description || ''} ${campaign.location || ''}`),
+    ).slice(0, boundedLimit);
   }
   return (await getDB()).all<Campaign[]>(
     `SELECT * FROM campaigns
      WHERE (latitude IS NULL OR longitude IS NULL) AND geocodeStatus IS NULL
+       AND (mission LIKE '%주소%' OR description LIKE '%주소%' OR location LIKE '%로%' OR location LIKE '%길%')
      ORDER BY updatedAt DESC LIMIT ?`,
     [boundedLimit],
   );
