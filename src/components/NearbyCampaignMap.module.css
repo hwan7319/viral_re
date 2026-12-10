@@ -9,6 +9,7 @@
 .nearbyToolbar button { min-height: 28px; padding: 0 9px; border: 1px solid #e2e8f0; border-radius: 999px; background: #fff; color: #64748b; font-size: .74rem; font-weight: 800; }
 .nearbyToolbar button.radiusActive { border-color: #6366f1; background: #eef2ff; color: #4f46e5; }
 .nearbyToolbar strong { margin-left: auto; color: #4f46e5; font-size: .78rem; }
+.nearbyToolbar .searchMapButton { border-color: #4f46e5; background: #4f46e5; color: #fff; }
 .map { min-height: 310px; width: 100%; background: #f1f5f9; }
 .warning { margin: 0; padding: 10px 22px; background: #fff7ed; color: #9a3412; font-size: .8rem; }
 .list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; padding: 12px; background: rgba(248, 250, 252, .8); }

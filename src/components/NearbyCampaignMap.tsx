@@ -92,7 +92,14 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
   const elementRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<any>(null);
   const markersRef = useRef<any[]>([]);
+  const mapEventListenersRef = useRef<any[]>([]);
+  // Map panning and zooming are controlled by the visitor. These refs are
+  // deliberately one-shot so ordinary React updates never snap the map back.
+  const shouldFocusUserRef = useRef(false);
+  const shouldFitInitialBoundsRef = useRef(true);
   const [userPoint, setUserPoint] = useState<Point | null>(null);
+  const [searchPoint, setSearchPoint] = useState<Point | null>(null);
+  const [pendingMapPoint, setPendingMapPoint] = useState<Point | null>(null);
   const [locationState, setLocationState] = useState<'idle' | 'loading' | 'granted' | 'denied'>('idle');
   const [mapError, setMapError] = useState<string | null>(null);
   const [radiusKm, setRadiusKm] = useState<10 | 30 | 50>(30);
@@ -102,19 +109,19 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
     const located: LocatedCampaign[] = [];
     campaigns.forEach(campaign => {
       const point = pointForLocation(campaign.location);
-      if (point) located.push({ ...campaign, point, distanceKm: userPoint ? distanceKm(userPoint, point) : undefined });
+      if (point) located.push({ ...campaign, point, distanceKm: searchPoint ? distanceKm(searchPoint, point) : undefined });
     });
     return located
       .sort((a, b) => (a.distanceKm ?? Number.MAX_SAFE_INTEGER) - (b.distanceKm ?? Number.MAX_SAFE_INTEGER))
       .slice(0, 250);
-  }, [campaigns, userPoint]);
+  }, [campaigns, searchPoint]);
 
   // Before the user opts in to location, the map is a broad regional overview.
   // After opt-in, it becomes a real nearby search and never fits the whole
   // country merely because distant campaigns happen to be in the result set.
-  const visibleCampaigns = useMemo(() => userPoint
+  const visibleCampaigns = useMemo(() => searchPoint
     ? locatedCampaigns.filter(campaign => (campaign.distanceKm ?? Infinity) <= radiusKm).slice(0, 80)
-    : locatedCampaigns.slice(0, 80), [locatedCampaigns, radiusKm, userPoint]);
+    : locatedCampaigns.slice(0, 80), [locatedCampaigns, radiusKm, searchPoint]);
 
   const mapPins = useMemo<MapPin[]>(() => {
     const grouped = new Map<string, MapPin>();
@@ -128,6 +135,7 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
   }, [visibleCampaigns]);
 
   const totalPages = Math.max(1, Math.ceil(visibleCampaigns.length / NEARBY_PAGE_SIZE));
+  const isMapAreaSearch = !!(userPoint && searchPoint && distanceKm(userPoint, searchPoint) > 0.2);
   const paginatedCampaigns = useMemo(() => {
     const start = (currentPage - 1) * NEARBY_PAGE_SIZE;
     return visibleCampaigns.slice(start, start + NEARBY_PAGE_SIZE);
@@ -163,9 +171,19 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
         mapRef.current = new maps.Map(elementRef.current, {
           center: new maps.LatLng(center.lat, center.lng),
           zoom: userPoint ? (radiusKm === 10 ? 12 : radiusKm === 30 ? 11 : 10) : 8,
+          minZoom: 6,
+          maxZoom: 19,
+          draggable: true,
+          scrollWheel: true,
+          disableDoubleTapZoom: false,
+          keyboardShortcuts: true,
           zoomControl: true,
           zoomControlOptions: { position: maps.Position.TOP_RIGHT },
         });
+        mapEventListenersRef.current.push(maps.Event.addListener(mapRef.current, 'dragend', () => {
+          const center = mapRef.current?.getCenter();
+          if (center) setPendingMapPoint({ lat: center.lat(), lng: center.lng() });
+        }));
       }
       markersRef.current.forEach(marker => marker.setMap(null));
       markersRef.current = [];
@@ -191,10 +209,12 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
         markersRef.current.push(marker);
         bounds.extend(marker.getPosition());
       });
-      if (userLatLng) {
+      if (userLatLng && shouldFocusUserRef.current) {
         focusMapOnUser(userPoint);
-      } else if (mapPins.length > 0) {
+        shouldFocusUserRef.current = false;
+      } else if (!userLatLng && mapPins.length > 0 && shouldFitInitialBoundsRef.current) {
         mapRef.current.fitBounds(bounds, { top: 44, right: 44, bottom: 44, left: 44 });
+        shouldFitInitialBoundsRef.current = false;
       }
       setMapError(null);
     } catch (error) {
@@ -209,6 +229,11 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
     };
   }, [updateMap]);
 
+  useEffect(() => () => {
+    mapEventListenersRef.current.forEach(listener => window.naver?.maps?.Event.removeListener(listener));
+    mapEventListenersRef.current = [];
+  }, []);
+
   const requestLocation = () => {
     if (!navigator.geolocation) {
       setLocationState('denied');
@@ -218,7 +243,10 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
     navigator.geolocation.getCurrentPosition(
       position => {
         const point = { lat: position.coords.latitude, lng: position.coords.longitude };
+        shouldFocusUserRef.current = true;
         setUserPoint(point);
+        setSearchPoint(point);
+        setPendingMapPoint(null);
         setLocationState('granted');
         setCurrentPage(1);
         // Apply the viewport immediately as well as through the React update.
@@ -240,7 +268,7 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
         <div>
           <p className={styles.eyebrow}>NEARBY CAMPAIGNS</p>
           <h2>내 주변 체험단</h2>
-          <p>{userPoint ? `현재 위치 반경 ${radiusKm}km 안의 공고만 표시합니다.` : '현재 위치를 사용하면 반경 기준의 공고만 표시합니다.'} 상세 주소는 원본 공고에서 확인하세요.</p>
+          <p>{userPoint ? `${isMapAreaSearch ? '이동한 지도 중심' : '현재 위치'} 반경 ${radiusKm}km 안의 공고만 표시합니다.` : '현재 위치를 사용하면 반경 기준의 공고만 표시합니다.'} 상세 주소는 원본 공고에서 확인하세요.</p>
         </div>
         <button type="button" className={styles.locationButton} onClick={requestLocation} disabled={locationState === 'loading'}>
           {locationState === 'loading' ? '위치 확인 중…' : userPoint ? '현재 위치에서 재검색' : '내 위치 사용'}
@@ -249,13 +277,14 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
       {locationState === 'denied' && <p className={styles.warning}>위치 권한이 허용되지 않아 지역 기준으로 표시합니다. 브라우저 설정에서 권한을 허용할 수 있습니다.</p>}
       {userPoint && (
         <div className={styles.nearbyToolbar} aria-label="내 주변 검색 반경">
-          <span>검색 반경</span>
+          <span>{pendingMapPoint ? '이동한 지도 검색 반경' : '검색 반경'}</span>
           {([10, 30, 50] as const).map(radius => (
             <button key={radius} type="button" className={radiusKm === radius ? styles.radiusActive : ''} onClick={() => { setRadiusKm(radius); setCurrentPage(1); }}>
               {radius}km
             </button>
           ))}
           <strong>{visibleCampaigns.length}건</strong>
+          {pendingMapPoint && <button type="button" className={styles.searchMapButton} onClick={() => { setSearchPoint(pendingMapPoint); setPendingMapPoint(null); setCurrentPage(1); }}>이 지도에서 재검색</button>}
         </div>
       )}
       {mapError ? <p className={styles.warning}>{mapError}</p> : <div ref={elementRef} className={styles.map} />}
