@@ -1234,13 +1234,16 @@ export async function getCampaignsWithoutCoordinates(limit = 100): Promise<Campa
     return globalRef.memoryCampaigns.filter((campaign: Campaign) =>
       (!Number.isFinite(campaign.latitude) || !Number.isFinite(campaign.longitude))
       && !campaign.geocodeStatus
-      && /주소|(?:로|길)\s*\d/.test(`${campaign.mission || ''} ${campaign.description || ''} ${campaign.location || ''}`),
+      && /주소\s*[:：][\s\S]*(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)/.test(campaign.mission || ''),
     ).slice(0, boundedLimit);
   }
   return (await getDB()).all<Campaign[]>(
     `SELECT * FROM campaigns
      WHERE (latitude IS NULL OR longitude IS NULL) AND geocodeStatus IS NULL
-       AND (mission LIKE '%주소%' OR description LIKE '%주소%' OR location LIKE '%로%' OR location LIKE '%길%')
+       AND (
+         (mission LIKE '%주소:%' OR mission LIKE '%주소：%')
+         AND (mission LIKE '%서울%' OR mission LIKE '%부산%' OR mission LIKE '%대구%' OR mission LIKE '%인천%' OR mission LIKE '%광주%' OR mission LIKE '%대전%' OR mission LIKE '%울산%' OR mission LIKE '%세종%' OR mission LIKE '%경기%' OR mission LIKE '%강원%' OR mission LIKE '%충북%' OR mission LIKE '%충남%' OR mission LIKE '%전북%' OR mission LIKE '%전남%' OR mission LIKE '%경북%' OR mission LIKE '%경남%' OR mission LIKE '%제주%')
+       )
      ORDER BY updatedAt DESC LIMIT ?`,
     [boundedLimit],
   );
