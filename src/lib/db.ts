@@ -762,7 +762,7 @@ async function writeCampaigns(campaigns: Campaign[]): Promise<{ inserted: number
       const c = normalizeCampaignCategory(input);
       const shadow = classifyCampaignShadow({ ...c, legacyCategory: c.category });
       if (isDummyCampaignItem(c)) continue;
-      const existing = await db.get('SELECT id, title, description, imageUrl, searchKeywords, endDate, dataSource, location, limitCount, applyCount, category, sourceCategory, categoryEvidence, categoryConfidence, categoryRuleVersion FROM campaigns WHERE id = ?', [c.id]);
+      const existing = await db.get('SELECT id, title, description, imageUrl, searchKeywords, endDate, dataSource, location, mission, limitCount, applyCount, category, sourceCategory, categoryEvidence, categoryConfidence, categoryRuleVersion FROM campaigns WHERE id = ?', [c.id]);
 
       if (existing) {
         let finalKeywords = existing.searchKeywords || '';
@@ -802,6 +802,7 @@ async function writeCampaigns(campaigns: Campaign[]): Promise<{ inserted: number
             limitCount = ?, applyCount = ?, startDate = ?, endDate = ?, 
             updatedAt = ?, searchKeywords = ?, dataSource = ?,
             mission = CASE WHEN ? IS NOT NULL AND ? != '' THEN ? ELSE mission END,
+            geocodeStatus = CASE WHEN ? = 1 AND (latitude IS NULL OR longitude IS NULL) THEN NULL ELSE geocodeStatus END,
             sourceCategory = COALESCE(?, sourceCategory),
             categoryEvidence = ?, categoryConfidence = ?, categoryRuleVersion = ?,
             categoryParent = ?, categoryTags = ?, categoryScore = ?, categoryReasons = ?, categoryEngineVersion = ?
@@ -812,6 +813,7 @@ async function writeCampaigns(campaigns: Campaign[]): Promise<{ inserted: number
             finalLimitCount, finalApplyCount, c.startDate || null, c.endDate || existing.endDate,
             new Date().toISOString(), finalKeywords, finalSource,
             c.mission || null, c.mission || null, c.mission || null,
+            c.mission && c.mission !== existing.mission ? 1 : 0,
             c.sourceCategory || existing.sourceCategory || null,
             finalCategoryEvidence || 'legacy',
             finalCategoryConfidence || 'medium',
