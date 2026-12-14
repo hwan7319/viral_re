@@ -14,7 +14,7 @@ type Point = { lat: number; lng: number };
 type LocatedCampaign = Campaign & { point: Point; distanceKm: number | undefined };
 type MapPin = { point: Point; campaigns: LocatedCampaign[] };
 
-const NEARBY_PAGE_SIZE = 6;
+const NEARBY_PAGE_SIZE = 10;
 
 // The crawled sources normally disclose an administrative area rather than an
 // address. These centroids deliberately power an *approximate* map only; they
