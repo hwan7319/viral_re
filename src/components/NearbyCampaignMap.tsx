@@ -111,6 +111,7 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
   const [mapError, setMapError] = useState<string | null>(null);
   const [radiusKm, setRadiusKm] = useState<10 | 30 | 50>(30);
   const [currentPage, setCurrentPage] = useState(1);
+  const [mapZoom, setMapZoom] = useState(8);
 
   const locatedCampaigns = useMemo<LocatedCampaign[]>(() => {
     const located: LocatedCampaign[] = [];
@@ -132,14 +133,17 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
 
   const mapPins = useMemo<MapPin[]>(() => {
     const grouped = new Map<string, MapPin>();
+    // Cluster nearby exact-address pins at broad zoom levels. At street zoom
+    // the grid becomes precise enough to expose each individual campaign.
+    const precision = mapZoom <= 10 ? 10 : mapZoom <= 12 ? 50 : mapZoom <= 14 ? 250 : 10_000;
     visibleCampaigns.forEach(campaign => {
-      const key = `${campaign.point.lat}:${campaign.point.lng}`;
+      const key = `${Math.round(campaign.point.lat * precision) / precision}:${Math.round(campaign.point.lng * precision) / precision}`;
       const current = grouped.get(key);
       if (current) current.campaigns.push(campaign);
       else grouped.set(key, { point: campaign.point, campaigns: [campaign] });
     });
     return [...grouped.values()];
-  }, [visibleCampaigns]);
+  }, [mapZoom, visibleCampaigns]);
 
   const totalPages = Math.max(1, Math.ceil(visibleCampaigns.length / NEARBY_PAGE_SIZE));
   const isMapAreaSearch = !!(userPoint && searchPoint && distanceKm(userPoint, searchPoint) > 0.2);
@@ -191,6 +195,9 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
           const center = mapRef.current?.getCenter();
           if (center) setPendingMapPoint({ lat: center.lat(), lng: center.lng() });
         }));
+        mapEventListenersRef.current.push(maps.Event.addListener(mapRef.current, 'zoom_changed', () => {
+          setMapZoom(mapRef.current?.getZoom() || 8);
+        }));
       }
       markersRef.current.forEach(marker => marker.setMap(null));
       markersRef.current = [];
@@ -212,7 +219,14 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
           icon: { content: `<div style="min-width:26px;height:26px;padding:0 7px;border-radius:13px;background:#ec4899;border:2px solid #fff;color:#fff;font:700 12px/22px system-ui;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.28)">${label}</div>`, anchor: new maps.Point(20, 13) },
           title: pin.campaigns.length > 1 ? `${campaign.location || '지역'} 체험단 ${pin.campaigns.length}건` : campaign.title,
         });
-        maps.Event.addListener(marker, 'click', () => onCampaignClick(campaign));
+        maps.Event.addListener(marker, 'click', () => {
+          if (pin.campaigns.length > 1) {
+            mapRef.current.setCenter(marker.getPosition());
+            mapRef.current.setZoom(Math.min(19, mapRef.current.getZoom() + 2), false);
+          } else {
+            onCampaignClick(campaign);
+          }
+        });
         markersRef.current.push(marker);
         bounds.extend(marker.getPosition());
       });
