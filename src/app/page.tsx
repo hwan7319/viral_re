@@ -3025,6 +3025,7 @@ export default function Home() {
         {isNearbyMapOpen && (
           <NearbyCampaignMap
             campaigns={displayedCampaigns}
+            filters={appliedFilters}
             onCampaignClick={campaign => setSelectedCampaign(campaign)}
           />
         )}

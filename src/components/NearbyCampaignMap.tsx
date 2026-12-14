@@ -105,10 +105,11 @@ function loadNaverMap(clientId: string) {
 
 interface NearbyCampaignMapProps {
   campaigns: Campaign[];
+  filters: Record<string, string>;
   onCampaignClick: (campaign: Campaign) => void;
 }
 
-export default function NearbyCampaignMap({ campaigns, onCampaignClick }: NearbyCampaignMapProps) {
+export default function NearbyCampaignMap({ campaigns, filters, onCampaignClick }: NearbyCampaignMapProps) {
   const clientId = process.env.NEXT_PUBLIC_NAVER_MAPS_CLIENT_ID;
   const elementRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<any>(null);
@@ -127,24 +128,58 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
   const [radiusKm, setRadiusKm] = useState<10 | 30 | 50>(30);
   const [currentPage, setCurrentPage] = useState(1);
   const [mapZoom, setMapZoom] = useState(8);
+  const [mapCampaigns, setMapCampaigns] = useState<Campaign[]>(campaigns);
+  const [isMapResultLoading, setIsMapResultLoading] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    setMapCampaigns(campaigns);
+    setIsMapResultLoading(true);
+    void (async () => {
+      try {
+        const all: Campaign[] = [];
+        let offset: number | null = 0;
+        // The cards load progressively, but a map search must use the same
+        // complete condition result set. Cap at 500 for client-map safety.
+        while (offset !== null && all.length < 500) {
+          const params = new URLSearchParams(filters);
+          params.set('crawl', 'false');
+          params.set('limit', '300');
+          params.set('offset', String(offset));
+          const response = await fetch(`/api/campaigns?${params}`, { signal: controller.signal });
+          if (!response.ok) throw new Error('Map campaign request failed');
+          const page = await response.json() as { data: Campaign[]; nextOffset: number | null };
+          all.push(...page.data);
+          offset = page.nextOffset;
+        }
+        if (active) setMapCampaigns(Array.from(new Map(all.map(campaign => [campaign.id, campaign])).values()));
+      } catch (error) {
+        if (!controller.signal.aborted) console.warn('Map campaign query failed:', error);
+      } finally {
+        if (active) setIsMapResultLoading(false);
+      }
+    })();
+    return () => { active = false; controller.abort(); };
+  }, [filters]);
 
   const locatedCampaigns = useMemo<LocatedCampaign[]>(() => {
     const located: LocatedCampaign[] = [];
-    campaigns.forEach(campaign => {
+    mapCampaigns.forEach(campaign => {
       const point = pointForCampaign(campaign);
       if (point) located.push({ ...campaign, point, distanceKm: searchPoint ? distanceKm(searchPoint, point) : undefined });
     });
     return located
       .sort((a, b) => (a.distanceKm ?? Number.MAX_SAFE_INTEGER) - (b.distanceKm ?? Number.MAX_SAFE_INTEGER))
-      .slice(0, 250);
-  }, [campaigns, searchPoint]);
+      .slice(0, 500);
+  }, [mapCampaigns, searchPoint]);
 
   // Before the user opts in to location, the map is a broad regional overview.
   // After opt-in, it becomes a real nearby search and never fits the whole
   // country merely because distant campaigns happen to be in the result set.
   const visibleCampaigns = useMemo(() => searchPoint
-    ? locatedCampaigns.filter(campaign => (campaign.distanceKm ?? Infinity) <= radiusKm).slice(0, 80)
-    : locatedCampaigns.slice(0, 80), [locatedCampaigns, radiusKm, searchPoint]);
+    ? locatedCampaigns.filter(campaign => (campaign.distanceKm ?? Infinity) <= radiusKm).slice(0, 500)
+    : locatedCampaigns.slice(0, 500), [locatedCampaigns, radiusKm, searchPoint]);
 
   const mapPins = useMemo<MapPin[]>(() => {
     const grouped = new Map<string, MapPin>();
@@ -326,7 +361,7 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
               {radius}km
             </button>
           ))}
-          <strong>{visibleCampaigns.length}건</strong>
+          <strong>{isMapResultLoading ? '결과 불러오는 중…' : `${visibleCampaigns.length}건`}</strong>
           {pendingMapPoint && <button type="button" className={styles.searchMapButton} onClick={() => { setSearchPoint(pendingMapPoint); setPendingMapPoint(null); setCurrentPage(1); }}>이 지도에서 재검색</button>}
         </div>
       )}
