@@ -70,6 +70,20 @@ const distanceKm = (from: Point, to: Point) => {
   return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 };
 
+const escapeHtml = (value: string) => value.replace(/[&<>'"]/g, character => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;',
+}[character] || character));
+
+const markerPreviewHtml = (pin: MapPin) => {
+  const visible = pin.campaigns.slice(0, 5);
+  const restCount = pin.campaigns.length - visible.length;
+  return `<div style="width:260px;padding:12px 13px;font-family:system-ui,sans-serif;color:#172033">
+    <strong style="display:block;font-size:13px;margin-bottom:7px">${escapeHtml(pin.campaigns[0].location || '근처')} 체험단 ${pin.campaigns.length}건</strong>
+    <ul style="margin:0;padding:0;list-style:none">${visible.map(campaign => `<li style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:4px 0;border-top:1px solid #eef0f5;font-size:12px">${escapeHtml(campaign.title)}</li>`).join('')}</ul>
+    ${restCount > 0 ? `<span style="display:block;margin-top:7px;color:#6366f1;font-size:11px;font-weight:700">외 ${restCount}건 · 클릭하여 확대</span>` : ''}
+  </div>`;
+};
+
 let naverScriptPromise: Promise<void> | null = null;
 
 function loadNaverMap(clientId: string) {
@@ -99,6 +113,7 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
   const elementRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<any>(null);
   const markersRef = useRef<any[]>([]);
+  const infoWindowsRef = useRef<any[]>([]);
   const mapEventListenersRef = useRef<any[]>([]);
   // Map panning and zooming are controlled by the visitor. These refs are
   // deliberately one-shot so ordinary React updates never snap the map back.
@@ -201,6 +216,8 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
       }
       markersRef.current.forEach(marker => marker.setMap(null));
       markersRef.current = [];
+      infoWindowsRef.current.forEach(infoWindow => infoWindow.close());
+      infoWindowsRef.current = [];
       const userLatLng = userPoint && new maps.LatLng(userPoint.lat, userPoint.lng);
       if (userPoint) {
         markersRef.current.push(new maps.Marker({
@@ -219,6 +236,9 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
           icon: { content: `<div style="min-width:26px;height:26px;padding:0 7px;border-radius:13px;background:#ec4899;border:2px solid #fff;color:#fff;font:700 12px/22px system-ui;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.28)">${label}</div>`, anchor: new maps.Point(20, 13) },
           title: pin.campaigns.length > 1 ? `${campaign.location || '지역'} 체험단 ${pin.campaigns.length}건` : campaign.title,
         });
+        const infoWindow = new maps.InfoWindow({ content: markerPreviewHtml(pin), borderWidth: 0, disableAnchor: false, backgroundColor: '#fff' });
+        maps.Event.addListener(marker, 'mouseover', () => infoWindow.open(mapRef.current, marker));
+        maps.Event.addListener(marker, 'mouseout', () => infoWindow.close());
         maps.Event.addListener(marker, 'click', () => {
           if (pin.campaigns.length > 1) {
             mapRef.current.setCenter(marker.getPosition());
@@ -228,6 +248,7 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
           }
         });
         markersRef.current.push(marker);
+        infoWindowsRef.current.push(infoWindow);
         bounds.extend(marker.getPosition());
       });
       if (userLatLng && shouldFocusUserRef.current) {
@@ -247,6 +268,7 @@ export default function NearbyCampaignMap({ campaigns, onCampaignClick }: Nearby
     void updateMap();
     return () => {
       markersRef.current.forEach(marker => marker.setMap(null));
+      infoWindowsRef.current.forEach(infoWindow => infoWindow.close());
     };
   }, [updateMap]);
 
