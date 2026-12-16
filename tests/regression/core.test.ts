@@ -509,6 +509,7 @@ test('regression suite', async t => {
     assert.equal(preferredRegionQuery('제주농장'), null);
     assert.equal(preferredRegionQuery('전국 배송'), null);
     assert.equal(extractDinnerQueenLocation('[부산 해운대] 해산물 맛집'), '부산 해운대');
+    assert.equal(extractDinnerQueenLocation('[청주 청원] 은곡식당'), '청주 청원');
     assert.equal(extractDinnerQueenLocation('[제주물결] 손질 은갈치'), undefined);
     assert.equal(extractDinnerQueenLocation('[제주농장] 백도라지즙'), undefined);
     assert.equal(classifyCampaignCategory('부유방 림프순환 관리', '50분 관리 체험'), 'beauty-body');
