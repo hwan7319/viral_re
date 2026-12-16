@@ -381,7 +381,7 @@ export default function NearbyCampaignMap({ campaigns, filters, onCampaignClick 
             <p className={styles.pinDialogGuide}>공고를 선택하면 상세 정보로 이동합니다.</p>
             <div className={styles.pinCampaignList}>
               {selectedPin.campaigns.map(campaign => (
-                <button key={campaign.id} type="button" onClick={() => { setSelectedPin(null); onCampaignClick(campaign); }}>
+                <button key={campaign.id} type="button" onClick={() => onCampaignClick(campaign)}>
                   <strong>{campaign.title}</strong>
                   <span>{campaign.location || '지역 확인 필요'} · {campaign.pointPrecision === 'region' ? '지역 중심' : '정확 좌표'}</span>
                 </button>
