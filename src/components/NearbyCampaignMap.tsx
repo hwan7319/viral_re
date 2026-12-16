@@ -11,54 +11,19 @@ declare global {
 }
 
 type Point = { lat: number; lng: number };
-type LocatedCampaign = Campaign & { point: Point; distanceKm: number | undefined };
+type LocatedCampaign = Campaign & { point: Point; pointPrecision: 'exact' | 'region'; distanceKm: number | undefined };
 type MapPin = { point: Point; campaigns: LocatedCampaign[] };
+type RegionCenterResponse = { location: string; latitude: number; longitude: number; address: string };
 
 const NEARBY_PAGE_SIZE = 10;
+const locationKey = (location: string) => location.replace(/[\[\]()]/g, ' ').replace(/\s+/g, ' ').trim();
 
-// The crawled sources normally disclose an administrative area rather than an
-// address. These centroids deliberately power an *approximate* map only; they
-// must never be presented as a store's exact location.
-const REGION_CENTERS: Array<[RegExp, Point]> = [
-  [/서울.*강남|강남구/, { lat: 37.5172, lng: 127.0473 }],
-  [/서울.*서초|서초구/, { lat: 37.4836, lng: 127.0327 }],
-  [/서울.*마포|마포구/, { lat: 37.5663, lng: 126.9019 }],
-  [/서울.*송파|송파구/, { lat: 37.5145, lng: 127.1059 }],
-  [/서울.*종로|종로구/, { lat: 37.5735, lng: 126.9790 }],
-  [/서울.*관악|관악구/, { lat: 37.4784, lng: 126.9516 }],
-  [/서울/, { lat: 37.5665, lng: 126.9780 }],
-  [/경기.*수원|수원/, { lat: 37.2636, lng: 127.0286 }],
-  [/경기.*성남|성남/, { lat: 37.4200, lng: 127.1267 }],
-  [/경기.*용인|용인/, { lat: 37.2411, lng: 127.1776 }],
-  [/경기.*고양|고양/, { lat: 37.6584, lng: 126.8320 }],
-  [/경기/, { lat: 37.4138, lng: 127.5183 }],
-  [/인천/, { lat: 37.4563, lng: 126.7052 }],
-  [/부산/, { lat: 35.1796, lng: 129.0756 }],
-  [/대구/, { lat: 35.8714, lng: 128.6014 }],
-  [/대전/, { lat: 36.3504, lng: 127.3845 }],
-  [/광주/, { lat: 35.1595, lng: 126.8526 }],
-  [/울산/, { lat: 35.5384, lng: 129.3114 }],
-  [/세종/, { lat: 36.4800, lng: 127.2890 }],
-  [/강원/, { lat: 37.8228, lng: 128.1555 }],
-  [/충북|충청북/, { lat: 36.6357, lng: 127.4914 }],
-  [/충남|충청남/, { lat: 36.5184, lng: 126.8000 }],
-  [/전북|전라북/, { lat: 35.7175, lng: 127.1530 }],
-  [/전남|전라남/, { lat: 34.8679, lng: 126.9910 }],
-  [/경북|경상북/, { lat: 36.4919, lng: 128.8889 }],
-  [/경남|경상남/, { lat: 35.4606, lng: 128.2132 }],
-  [/제주/, { lat: 33.4996, lng: 126.5312 }],
-];
-
-const pointForLocation = (location?: string): Point | null => {
-  if (!location || /전국|온라인|배송|택배/.test(location)) return null;
-  return REGION_CENTERS.find(([pattern]) => pattern.test(location))?.[1] || null;
-};
-
-const pointForCampaign = (campaign: Campaign): Point | null => {
+const pointForCampaign = (campaign: Campaign, regionCenters: Map<string, Point>): { point: Point; pointPrecision: 'exact' | 'region' } | null => {
   if (Number.isFinite(campaign.latitude) && Number.isFinite(campaign.longitude)) {
-    return { lat: Number(campaign.latitude), lng: Number(campaign.longitude) };
+    return { point: { lat: Number(campaign.latitude), lng: Number(campaign.longitude) }, pointPrecision: 'exact' };
   }
-  return pointForLocation(campaign.location);
+  const point = campaign.location ? regionCenters.get(locationKey(campaign.location)) : undefined;
+  return point ? { point, pointPrecision: 'region' } : null;
 };
 
 const distanceKm = (from: Point, to: Point) => {
@@ -79,6 +44,7 @@ const markerPreviewHtml = (pin: MapPin) => {
   const restCount = pin.campaigns.length - visible.length;
   return `<div style="width:260px;padding:12px 13px;font-family:system-ui,sans-serif;color:#172033">
     <strong style="display:block;font-size:13px;margin-bottom:7px">${escapeHtml(pin.campaigns[0].location || '근처')} 체험단 ${pin.campaigns.length}건</strong>
+    ${pin.campaigns.some(campaign => campaign.pointPrecision === 'region') ? '<span style="display:block;margin:-3px 0 7px;color:#64748b;font-size:11px">지역 중심 기준 · 상세 주소는 원본 공고 확인</span>' : ''}
     <ul style="margin:0;padding:0;list-style:none">${visible.map(campaign => `<li style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:4px 0;border-top:1px solid #eef0f5;font-size:12px">${escapeHtml(campaign.title)}</li>`).join('')}</ul>
     ${restCount > 0 ? `<span style="display:block;margin-top:7px;color:#6366f1;font-size:11px;font-weight:700">외 ${restCount}건 · 클릭하여 확대</span>` : ''}
   </div>`;
@@ -130,6 +96,8 @@ export default function NearbyCampaignMap({ campaigns, filters, onCampaignClick 
   const [mapZoom, setMapZoom] = useState(8);
   const [mapCampaigns, setMapCampaigns] = useState<Campaign[]>(campaigns);
   const [isMapResultLoading, setIsMapResultLoading] = useState(false);
+  const [regionCenters, setRegionCenters] = useState<Map<string, Point>>(new Map());
+  const [isRegionCenterLoading, setIsRegionCenterLoading] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -163,16 +131,54 @@ export default function NearbyCampaignMap({ campaigns, filters, onCampaignClick 
     return () => { active = false; controller.abort(); };
   }, [filters]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    const locations = [...new Set(mapCampaigns
+      .filter(campaign => !Number.isFinite(campaign.latitude) || !Number.isFinite(campaign.longitude))
+      .map(campaign => campaign.location)
+      .filter((location): location is string => !!location && !/전국|온라인|배송|택배/.test(location)))];
+    if (!locations.length) {
+      setRegionCenters(new Map());
+      setIsRegionCenterLoading(false);
+      return () => controller.abort();
+    }
+    setRegionCenters(new Map());
+    setIsRegionCenterLoading(true);
+    void (async () => {
+      try {
+        const response = await fetch('/api/map/region-centers', {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            locations: locations.slice(0, 80),
+            preferredLocations: (filters.location || '').split(',').map(value => value.trim()).filter(value => value && value !== 'all'),
+          }),
+        });
+        if (!response.ok) throw new Error('Region centre request failed');
+        const body = await response.json() as { centers?: RegionCenterResponse[] };
+        if (!controller.signal.aborted) {
+          setRegionCenters(new Map((body.centers || []).map(center => [locationKey(center.location), { lat: center.latitude, lng: center.longitude }] as const)));
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) console.warn('Map regional centres unavailable:', error);
+      } finally {
+        if (!controller.signal.aborted) setIsRegionCenterLoading(false);
+      }
+    })();
+    return () => controller.abort();
+  }, [mapCampaigns, filters.location]);
+
   const locatedCampaigns = useMemo<LocatedCampaign[]>(() => {
     const located: LocatedCampaign[] = [];
     mapCampaigns.forEach(campaign => {
-      const point = pointForCampaign(campaign);
-      if (point) located.push({ ...campaign, point, distanceKm: searchPoint ? distanceKm(searchPoint, point) : undefined });
+      const locatedPoint = pointForCampaign(campaign, regionCenters);
+      if (locatedPoint) located.push({ ...campaign, ...locatedPoint, distanceKm: searchPoint ? distanceKm(searchPoint, locatedPoint.point) : undefined });
     });
     return located
       .sort((a, b) => (a.distanceKm ?? Number.MAX_SAFE_INTEGER) - (b.distanceKm ?? Number.MAX_SAFE_INTEGER))
       .slice(0, 500);
-  }, [mapCampaigns, searchPoint]);
+  }, [mapCampaigns, regionCenters, searchPoint]);
 
   // Before the user opts in to location, the map is a broad regional overview.
   // After opt-in, it becomes a real nearby search and never fits the whole
@@ -346,7 +352,7 @@ export default function NearbyCampaignMap({ campaigns, filters, onCampaignClick 
         <div>
           <p className={styles.eyebrow}>NEARBY CAMPAIGNS</p>
           <h2>내 주변 체험단</h2>
-          <p>{userPoint ? `${isMapAreaSearch ? '이동한 지도 중심' : '현재 위치'} 반경 ${radiusKm}km 안의 공고만 표시합니다.` : '현재 위치를 사용하면 반경 기준의 공고만 표시합니다.'} 상세 주소는 원본 공고에서 확인하세요.</p>
+          <p>{userPoint ? `${isMapAreaSearch ? '이동한 지도 중심' : '현재 위치'} 반경 ${radiusKm}km 안의 공고만 표시합니다.` : '현재 위치를 사용하면 반경 기준의 공고만 표시합니다.'} 지역만 공개된 공고는 지역 중심(추정)으로 표시하며, 상세 주소는 원본 공고에서 확인하세요.</p>
         </div>
         <button type="button" className={styles.locationButton} onClick={requestLocation} disabled={locationState === 'loading'}>
           {locationState === 'loading' ? '위치 확인 중…' : userPoint ? '현재 위치에서 재검색' : '내 위치 사용'}
@@ -361,7 +367,7 @@ export default function NearbyCampaignMap({ campaigns, filters, onCampaignClick 
               {radius}km
             </button>
           ))}
-          <strong>{isMapResultLoading ? '결과 불러오는 중…' : `${visibleCampaigns.length}건`}</strong>
+          <strong>{isMapResultLoading || isRegionCenterLoading ? '결과 불러오는 중…' : `${visibleCampaigns.length}건`}</strong>
           {pendingMapPoint && <button type="button" className={styles.searchMapButton} onClick={() => { setSearchPoint(pendingMapPoint); setPendingMapPoint(null); setCurrentPage(1); }}>이 지도에서 재검색</button>}
         </div>
       )}
