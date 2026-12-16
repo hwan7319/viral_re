@@ -11,6 +11,19 @@
 .nearbyToolbar strong { margin-left: auto; color: #4f46e5; font-size: .78rem; }
 .nearbyToolbar .searchMapButton { border-color: #4f46e5; background: #4f46e5; color: #fff; }
 .map { min-height: 310px; width: 100%; background: #f1f5f9; }
+.pinDialogBackdrop { position: fixed; z-index: 70; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(15, 23, 42, .38); }
+.pinDialog { width: min(520px, 100%); max-height: min(680px, calc(100vh - 40px)); overflow: hidden; border: 1px solid rgba(99, 102, 241, .2); border-radius: 18px; background: #fff; box-shadow: 0 24px 64px rgba(15, 23, 42, .26); }
+.pinDialogHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 18px 20px 10px; border-bottom: 1px solid #eef0f5; }
+.pinDialogHeader p { margin: 0 0 4px; color: #6366f1; font-size: .7rem; font-weight: 800; }
+.pinDialogHeader h3 { margin: 0; color: #172033; font-size: 1rem; line-height: 1.4; }
+.pinDialogHeader button { flex: 0 0 auto; width: 32px; height: 32px; border: 0; border-radius: 9px; background: #f4f5f8; color: #64748b; font-size: 1.45rem; line-height: 1; }
+.pinDialogGuide { margin: 0; padding: 11px 20px; color: #64748b; font-size: .78rem; }
+.pinCampaignList { display: grid; max-height: 500px; overflow-y: auto; padding: 0 12px 14px; gap: 7px; }
+.pinCampaignList button { display: block; width: 100%; padding: 12px 13px; border: 1px solid #e5e7eb; border-radius: 11px; background: #fff; color: #172033; text-align: left; transition: border-color .15s ease, background .15s ease; }
+.pinCampaignList button:hover, .pinCampaignList button:focus-visible { border-color: #a5b4fc; background: #f7f7ff; outline: none; }
+.pinCampaignList strong, .pinCampaignList span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pinCampaignList strong { font-size: .84rem; }
+.pinCampaignList span { margin-top: 5px; color: #64748b; font-size: .72rem; }
 .warning { margin: 0; padding: 10px 22px; background: #fff7ed; color: #9a3412; font-size: .8rem; }
 .list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; padding: 12px; background: rgba(248, 250, 252, .8); }
 .item { min-width: 0; padding: 11px; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; text-align: left; }
@@ -24,4 +37,4 @@
 .pagination button:disabled { border-color: #e5e7eb; background: #f8fafc; color: #cbd5e1; cursor: not-allowed; }
 .pagination strong { color: #4f46e5; }
 .notice { margin-bottom: 24px; padding: 16px; border: 1px dashed #c7d2fe; border-radius: 14px; background: #f8f7ff; color: #4f46e5; font-size: .84rem; text-align: center; }
-@media (max-width: 720px) { .header { padding: 16px; } .header h2 { font-size: 1rem; } .locationButton { padding: 0 10px; } .nearbyToolbar { padding: 0 16px 12px; } .map { min-height: 280px; } .list { grid-template-columns: 1fr; } .item { display: grid; grid-template-columns: 1fr minmax(0, 2fr) auto; align-items: center; gap: 8px; } .item strong, .item em { margin: 0; } }
+@media (max-width: 720px) { .header { padding: 16px; } .header h2 { font-size: 1rem; } .locationButton { padding: 0 10px; } .nearbyToolbar { padding: 0 16px 12px; } .map { min-height: 280px; } .pinDialogBackdrop { padding: 12px; } .pinDialog { max-height: calc(100vh - 24px); } .pinCampaignList { max-height: calc(100vh - 210px); } .list { grid-template-columns: 1fr; } .item { display: grid; grid-template-columns: 1fr minmax(0, 2fr) auto; align-items: center; gap: 8px; } .item strong, .item em { margin: 0; } }

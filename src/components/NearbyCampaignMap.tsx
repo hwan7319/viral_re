@@ -46,7 +46,7 @@ const markerPreviewHtml = (pin: MapPin) => {
     <strong style="display:block;font-size:13px;margin-bottom:7px">${escapeHtml(pin.campaigns[0].location || '근처')} 체험단 ${pin.campaigns.length}건</strong>
     ${pin.campaigns.some(campaign => campaign.pointPrecision === 'region') ? '<span style="display:block;margin:-3px 0 7px;color:#64748b;font-size:11px">지역 중심 기준 · 상세 주소는 원본 공고 확인</span>' : ''}
     <ul style="margin:0;padding:0;list-style:none">${visible.map(campaign => `<li style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:4px 0;border-top:1px solid #eef0f5;font-size:12px">${escapeHtml(campaign.title)}</li>`).join('')}</ul>
-    ${restCount > 0 ? `<span style="display:block;margin-top:7px;color:#6366f1;font-size:11px;font-weight:700">외 ${restCount}건 · 클릭하여 확대</span>` : ''}
+    <span style="display:block;margin-top:7px;color:#6366f1;font-size:11px;font-weight:700">핀을 클릭해 공고 목록 보기${restCount > 0 ? ` · 외 ${restCount}건` : ''}</span>
   </div>`;
 };
 
@@ -98,6 +98,7 @@ export default function NearbyCampaignMap({ campaigns, filters, onCampaignClick 
   const [isMapResultLoading, setIsMapResultLoading] = useState(false);
   const [regionCenters, setRegionCenters] = useState<Map<string, Point>>(new Map());
   const [isRegionCenterLoading, setIsRegionCenterLoading] = useState(false);
+  const [selectedPin, setSelectedPin] = useState<MapPin | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -281,12 +282,7 @@ export default function NearbyCampaignMap({ campaigns, filters, onCampaignClick 
         maps.Event.addListener(marker, 'mouseover', () => infoWindow.open(mapRef.current, marker));
         maps.Event.addListener(marker, 'mouseout', () => infoWindow.close());
         maps.Event.addListener(marker, 'click', () => {
-          if (pin.campaigns.length > 1) {
-            mapRef.current.setCenter(marker.getPosition());
-            mapRef.current.setZoom(Math.min(19, mapRef.current.getZoom() + 2), false);
-          } else {
-            onCampaignClick(campaign);
-          }
+          setSelectedPin(pin);
         });
         markersRef.current.push(marker);
         infoWindowsRef.current.push(infoWindow);
@@ -372,6 +368,28 @@ export default function NearbyCampaignMap({ campaigns, filters, onCampaignClick 
         </div>
       )}
       {mapError ? <p className={styles.warning}>{mapError}</p> : <div ref={elementRef} className={styles.map} />}
+      {selectedPin && (
+        <div className={styles.pinDialogBackdrop} role="presentation" onMouseDown={() => setSelectedPin(null)}>
+          <section className={styles.pinDialog} role="dialog" aria-modal="true" aria-labelledby="map-pin-dialog-title" onMouseDown={event => event.stopPropagation()}>
+            <div className={styles.pinDialogHeader}>
+              <div>
+                <p>{selectedPin.campaigns.some(campaign => campaign.pointPrecision === 'region') ? '지역 중심 기준' : '지도 위치 기준'}</p>
+                <h3 id="map-pin-dialog-title">{selectedPin.campaigns[0]?.location || '근처'} 체험단 {selectedPin.campaigns.length}건</h3>
+              </div>
+              <button type="button" aria-label="공고 목록 닫기" onClick={() => setSelectedPin(null)}>×</button>
+            </div>
+            <p className={styles.pinDialogGuide}>공고를 선택하면 상세 정보로 이동합니다.</p>
+            <div className={styles.pinCampaignList}>
+              {selectedPin.campaigns.map(campaign => (
+                <button key={campaign.id} type="button" onClick={() => { setSelectedPin(null); onCampaignClick(campaign); }}>
+                  <strong>{campaign.title}</strong>
+                  <span>{campaign.location || '지역 확인 필요'} · {campaign.pointPrecision === 'region' ? '지역 중심' : '정확 좌표'}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
       <div className={styles.list}>
         {paginatedCampaigns.map(campaign => (
           <button key={campaign.id} type="button" className={styles.item} onClick={() => onCampaignClick(campaign)}>
