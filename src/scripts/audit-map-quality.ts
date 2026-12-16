@@ -109,6 +109,7 @@ async function auditFilter(filter: string) {
 async function main() {
   const reports = [] as Array<Awaited<ReturnType<typeof auditFilter>>>;
   const issues: string[] = [];
+  const warnings: string[] = [];
   for (const filter of sampleFilters) {
     try {
       const report = await auditFilter(filter);
@@ -118,11 +119,12 @@ async function main() {
       if (report.mappedCount === 0) issues.push(`${filter}: no filtered campaign can be placed on the map`);
       if (report.wrongDistrictCenters.length) issues.push(`${filter}: center outside selected district (${report.wrongDistrictCenters.join(', ')})`);
       if (!report.monotonic) issues.push(`${filter}: radius results are not monotonic`);
+      if (report.unmappedCampaignCount) warnings.push(`${filter}: ${report.unmappedCampaignCount} campaign(s) omitted because source location labels could not be safely geocoded (${report.unmappedLocationLabels.join(', ')})`);
     } catch (error) {
       issues.push(error instanceof Error ? error.message : String(error));
     }
   }
-  console.log(JSON.stringify({ baseUrl, checkedAt: new Date().toISOString(), reports, issueCount: issues.length, issues }, null, 2));
+  console.log(JSON.stringify({ baseUrl, checkedAt: new Date().toISOString(), reports, issueCount: issues.length, issues, warningCount: warnings.length, warnings }, null, 2));
   if (issues.length) process.exitCode = 1;
 }
 

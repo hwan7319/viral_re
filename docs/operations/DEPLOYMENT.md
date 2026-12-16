@@ -38,5 +38,6 @@ Do not restore old future-shifting logic as a data repair. For historical deadli
 - `npm run build`: production build.
 - `npm run test:live`: opt-in external site audit. Network failures and detected defects produce a failing exit status.
 - `npm run lint`: full legacy codebase lint. Existing broad lint debt is tracked separately; it must not be confused with a successful build or regression run.
+- `QA_BASE_URL=http://127.0.0.1:<canary-port> npm run audit:map`: read-only map quality gate. Run it against the canary before switching PM2. It checks detailed-region result pagination, district-center resolution, and 10/30/50km radius monotonicity. Resolve failures before deployment; investigate reported unmapped labels rather than inventing coordinates.
 
 Search responses provide `totalCount`, `limit`, `offset`, and nullable `nextOffset`. Supply `crawl=false` for read-only health checks. `totalCount` is the complete filtered count, not the page size. Keywords with unavailable metrics return `null` and an unknown grade; a censored `<10` value is not converted into a made-up exact number.
