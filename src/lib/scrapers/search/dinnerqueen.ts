@@ -4,6 +4,16 @@ import * as cheerio from 'cheerio';
 import { scrapeDetailBenefit } from '../../detail-scraper';
 import { HEADERS, parseDdayToDate, parseCountText, detectPlatform } from '../../scraper-utils';
 import { resolveCampaignCategory } from '../../category_classifier';
+
+const DINNER_QUEEN_REGION_PREFIX = /^(?:서울|경기|인천|부산|대구|대전|광주|울산|강원|제주|충북|충남|전북|전남|경북|경남|세종)(?:\s|\/|$)/;
+
+/** DinnerQueen places arbitrary labels in title brackets; retain only a real region label. */
+export function extractDinnerQueenLocation(title: string, badgesText = ''): string | undefined {
+  if (badgesText.includes('배송')) return undefined;
+  const candidate = title.match(/\[([^\]]+)\]/)?.[1]?.trim().replace(/[\/|]+/g, ' ').replace(/\s+/g, ' ');
+  return candidate && DINNER_QUEEN_REGION_PREFIX.test(candidate) ? candidate : undefined;
+}
+
 export async function scrape(keyword: string): Promise<Campaign[]> {
 const collected: Campaign[] = [];
 const now = new Date();
@@ -35,11 +45,7 @@ await (async () => {
             || $(element).text().replace(/\s+/g, ' ').trim();
           const { applyCount, limitCount } = parseCountText(applyText);
           
-          let location = undefined;
-          if (!badgesText.includes('배송')) {
-            const locMatch = title.match(/\[([^\]]+)\]/);
-            location = locMatch ? locMatch[1] : undefined;
-          }
+          const location = extractDinnerQueenLocation(title, badgesText);
 
           const initialResolution = resolveCampaignCategory({ title, description: badgesText, dataSource: 'list' });
 

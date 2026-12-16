@@ -35,6 +35,7 @@ test('regression suite', async t => {
   const { parseReviewPlaceDeadline, parseReviewPlaceApplicantCounts, cleanReviewPlaceTitle, parseReviewPlaceBenefit } = await import('../../src/lib/scrapers/06_reviewplace');
   const { extractAssaViewCategoryContext, parseAssaViewDeadline, resolveAssaViewDetailCategory } = await import('../../src/lib/scrapers/search/assaview_pages');
   const { parseComeToPlayDeadline } = await import('../../src/lib/scrapers/search/cometoplay');
+  const { extractDinnerQueenLocation } = await import('../../src/lib/scrapers/search/dinnerqueen');
   const { detectIngramPlatform, parseIngramDeadline, parseIngramDetail } = await import('../../src/lib/scrapers/search/ingram');
   const { detectBlogLabPlatform, matchesBlogLabKeyword, parseBlogLabDeadline, parseBlogLabDetail } = await import('../../src/lib/scrapers/search/bloglab');
   const { parseHukiDeadline, parseHukiDetail, inferHukiLocation, extractHukiDetailLocation } = await import('../../src/lib/scrapers/search/huki');
@@ -507,6 +508,9 @@ test('regression suite', async t => {
     assert.equal(preferredRegionQuery('제주도'), '제주특별자치도');
     assert.equal(preferredRegionQuery('제주농장'), null);
     assert.equal(preferredRegionQuery('전국 배송'), null);
+    assert.equal(extractDinnerQueenLocation('[부산 해운대] 해산물 맛집'), '부산 해운대');
+    assert.equal(extractDinnerQueenLocation('[제주물결] 손질 은갈치'), undefined);
+    assert.equal(extractDinnerQueenLocation('[제주농장] 백도라지즙'), undefined);
     assert.equal(classifyCampaignCategory('부유방 림프순환 관리', '50분 관리 체험'), 'beauty-body');
     assert.equal(classifyCampaignCategory('어린이 스마트학습 영자신문', '3개월 이용권'), 'book');
     assert.equal(classifyCampaignCategory('라운데이 데일리 타올', '키친타월처럼 뜯고 행주처럼 사용'), 'life-goods');

@@ -27,6 +27,7 @@
     ,"audit:sources:coverage": "tsx src/scripts/audit-keyword-source-coverage.ts"
     ,"backfill:geocodes": "tsx src/scripts/backfill-geocodes.ts"
     ,"audit:map": "tsx src/scripts/audit-map-quality.ts"
+    ,"repair:locations": "tsx src/scripts/repair-invalid-source-locations.ts"
   },
   "dependencies": {
     "axios": "^1.21.1",
