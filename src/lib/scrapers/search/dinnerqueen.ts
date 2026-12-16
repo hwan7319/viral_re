@@ -7,6 +7,7 @@ import { resolveCampaignCategory } from '../../category_classifier';
 
 const DINNER_QUEEN_PROVINCE_LABEL = /^(?:서울|경기|인천|부산|대구|대전|광주|울산|강원|제주|충북|충남|전북|전남|경북|경남|세종)$/;
 const DINNER_QUEEN_NON_LOCATION = /^(?:릴스|클립|블로그|인스타그램|유튜브|기자단|배송|구매평|체험단)$/;
+const DINNER_QUEEN_DISTRICT_LABEL = /^[가-힣]{2,}(?:구|군|시|동|읍|면)$/;
 
 /** DinnerQueen places arbitrary labels in title brackets; retain only a real region label. */
 export function extractDinnerQueenLocation(title: string, badgesText = ''): string | undefined {
@@ -16,7 +17,7 @@ export function extractDinnerQueenLocation(title: string, badgesText = ''): stri
   // Province labels are valid alone. A two-part label also covers cities that
   // are conventionally written without their province (for example 청주 청원),
   // while a single unqualified word remains a product/brand label.
-  return DINNER_QUEEN_PROVINCE_LABEL.test(candidate) || candidate.includes(' ') ? candidate : undefined;
+  return DINNER_QUEEN_PROVINCE_LABEL.test(candidate) || DINNER_QUEEN_DISTRICT_LABEL.test(candidate) || candidate.includes(' ') ? candidate : undefined;
 }
 
 export async function scrape(keyword: string): Promise<Campaign[]> {
