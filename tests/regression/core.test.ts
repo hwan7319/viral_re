@@ -502,6 +502,10 @@ test('regression suite', async t => {
     assert.equal(extractPublicAddress('방문 지역: 서울 강남구'), undefined);
     assert.equal(preferredRegionQuery('부산 해운대'), '부산 해운대');
     assert.equal(preferredRegionQuery('부산 서면/해운대', ['부산 해운대구']), '부산 해운대구');
+    assert.equal(preferredRegionQuery('제주 제주'), '제주 제주시');
+    assert.equal(preferredRegionQuery('제주시'), '제주 제주시');
+    assert.equal(preferredRegionQuery('제주도'), '제주특별자치도');
+    assert.equal(preferredRegionQuery('제주농장'), null);
     assert.equal(preferredRegionQuery('전국 배송'), null);
     assert.equal(classifyCampaignCategory('부유방 림프순환 관리', '50분 관리 체험'), 'beauty-body');
     assert.equal(classifyCampaignCategory('어린이 스마트학습 영자신문', '3개월 이용권'), 'book');

@@ -27,6 +27,16 @@ export function preferredRegionQuery(location: string, preferredLocations: strin
   const cleaned = cleanLocation(location);
   if (!cleaned || /전국|온라인|배송|택배/.test(cleaned)) return null;
 
+  // Some sources use short Jeju labels where "제주" means Jeju City, not
+  // the province. Normalise only the unambiguous administrative aliases;
+  // brand names such as "제주농장" deliberately remain unresolved.
+  if (/^제주시$/.test(cleaned) || /^제주\s+제주(?:시)?$/.test(cleaned)) return '제주 제주시';
+  if (/^제주(?:도)?$/.test(cleaned)) return '제주특별자치도';
+
+  // A standalone district/city is still an administrative query that the
+  // geocoder can resolve (for example "강남구" or "제주시").
+  if (/^[가-힣]{2,}(?:구|군|시)$/.test(cleaned)) return cleaned;
+
   const preferred = preferredLocations.map(cleanLocation).find(value => {
     const [sido, district] = value.split(/\s+/, 2);
     if (!sido || !district) return false;
